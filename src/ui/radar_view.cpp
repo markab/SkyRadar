@@ -462,7 +462,9 @@ void overlay_draw(lv_event_t* e) {
       for (int o = 0; o < 8 && chosen < 0; ++o) {
         box = {static_cast<lv_coord_t>(x + offsets[o].x - 2), static_cast<lv_coord_t>(y + offsets[o].y - 1),
                static_cast<lv_coord_t>(x + offsets[o].x + w + 2), static_cast<lv_coord_t>(y + offsets[o].y + h + 1)};
-        bool free_place = true;
+        // A label that would run off the scope is no place at all.
+        bool free_place = box.x1 >= ox + 2 && box.x2 <= ox + theme::kScopeSize - 2 && box.y1 >= oy + 2 &&
+                          box.y2 <= oy + theme::kScopeSize - 2;
         for (int p = 0; p < placed_count && free_place; ++p) {
           // Its own symbol box does not count.
           if (placed[p].x1 == x - 12 && placed[p].y1 == y - 12) continue;
@@ -475,6 +477,14 @@ void overlay_draw(lv_event_t* e) {
         chosen = 0;
         box = {static_cast<lv_coord_t>(x + offsets[0].x - 2), static_cast<lv_coord_t>(y + offsets[0].y - 1),
                static_cast<lv_coord_t>(x + offsets[0].x + w + 2), static_cast<lv_coord_t>(y + offsets[0].y + h + 1)};
+        // One that must show and has no free place is at least kept on the scope.
+        lv_coord_t dx = 0, dy = 0;
+        if (box.x2 > ox + theme::kScopeSize - 2) dx = ox + theme::kScopeSize - 2 - box.x2;
+        if (box.x1 + dx < ox + 2) dx = ox + 2 - box.x1;
+        if (box.y2 > oy + theme::kScopeSize - 2) dy = oy + theme::kScopeSize - 2 - box.y2;
+        if (box.y1 + dy < oy + 2) dy = oy + 2 - box.y1;
+        box = {static_cast<lv_coord_t>(box.x1 + dx), static_cast<lv_coord_t>(box.y1 + dy),
+               static_cast<lv_coord_t>(box.x2 + dx), static_cast<lv_coord_t>(box.y2 + dy)};
       }
       placed[placed_count++] = box;
       const lv_coord_t lx = box.x1 + 2, ly = box.y1 + 1;

@@ -191,14 +191,37 @@ bool passes_filters(const Aircraft& ac) {
   return true;
 }
 
+// Takes a letter off the end of a place name, leaving a full stop to say so:
+// "Frankfurt am Main" becomes "Frankfurt am M.", then "Frankfurt am.".
+void shorten_name(char* name) {
+  size_t n = strlen(name);
+  if (n > 0 && name[n - 1] == '.') --n;
+  if (n > 0) --n;
+  while (n > 0 && name[n - 1] == ' ') --n;
+  name[n] = '\0';
+  if (n > 0) strcat(name, ".");
+}
+
+// "LHR London - JFK New York". The place names are shortened, the longer one
+// first, until the line fits the 376 px the panel has for it: both airport
+// codes always show.
 void describe_route(const LookupInfo* info, bool with_names, char* out, size_t size) {
   out[0] = '\0';
   if (!info || info->state != LookupInfo::kReady || !info->from_code[0] || !info->to_code[0]) return;
-  if (with_names)
-    snprintf(out, size, "%s #8E8E93 %s#  \xE2\x80\x93  %s #8E8E93 %s#", info->from_code, info->from_name,
-             info->to_code, info->to_name);
-  else
+  if (!with_names) {
     snprintf(out, size, "%s \xE2\x80\x93 %s", info->from_code, info->to_code);
+    return;
+  }
+  char from[sizeof info->from_name + 2], to[sizeof info->to_name + 2];
+  snprintf(from, sizeof from, "%s", info->from_name);
+  snprintf(to, sizeof to, "%s", info->to_name);
+  for (;;) {
+    snprintf(out, size, "%s #8E8E93 %s#  \xE2\x80\x93  %s #8E8E93 %s#", info->from_code, from, info->to_code, to);
+    lv_point_t extent;
+    lv_txt_get_size(&extent, out, theme::font(20), 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_RECOLOR);
+    if (extent.x <= 372 || (!from[0] && !to[0])) return;
+    shorten_name(strlen(from) >= strlen(to) ? from : to);
+  }
 }
 
 // -------------------------------------------------------------- list rows ---
