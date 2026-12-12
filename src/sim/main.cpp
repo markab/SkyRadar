@@ -416,6 +416,11 @@ int shots(const char* dir) {
 int main(int argc, char** argv) {
   setvbuf(stdout, nullptr, _IOLBF, 0);
   const char* shot_dir = nullptr;
+  // --demo plays a tap-through by itself, for recording: an aircraft is opened
+  // after a few seconds and tracked a few seconds later.
+  bool demo = false;
+  uint32_t demo_hex = 0;
+  int demo_step = 0;
   // A sample home in southern England, used when none is given.
   s_settings.has_home = true;
   s_settings.home_lat = 51.28;
@@ -425,6 +430,7 @@ int main(int argc, char** argv) {
     if (!strcmp(argv[i], "--selftest")) return selftest_run();
     else if (!strcmp(argv[i], "--emergency")) s_mock.emergency = true;
     else if (!strcmp(argv[i], "--shot") && i + 1 < argc) shot_dir = argv[++i];
+    else if (!strcmp(argv[i], "--demo")) demo = true;
     else if (!strcmp(argv[i], "--range") && i + 1 < argc) s_settings.range_nm = static_cast<uint16_t>(atoi(argv[++i]));
     else if (!strcmp(argv[i], "--live") && i + 1 < argc) {
       s_live = true;
@@ -502,6 +508,21 @@ int main(int argc, char** argv) {
         app_ui_settings_changed();
         break;
       default: break;
+    }
+    if (demo && demo_step == 0 && s_clock_ms > 7000) {
+      // The fastest airborne aircraft with a callsign: the one that moves most.
+      float best = 0;
+      for (const Aircraft& ac : s_store.all()) {
+        if (ac.flight[0] != '\0' && !ac.on_ground && ac.has_pos && ac.dist_nm < 30 && ac.gs > best) {
+          best = ac.gs;
+          demo_hex = ac.hex;
+        }
+      }
+      if (demo_hex != 0) app_ui_select(demo_hex);
+      demo_step = 1;
+    } else if (demo && demo_step == 1 && s_clock_ms > 14000) {
+      if (demo_hex != 0) app_ui_track(demo_hex);
+      demo_step = 2;
     }
     sheet_tick();
     app_ui_tick(s_clock_ms);
