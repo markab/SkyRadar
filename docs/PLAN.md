@@ -342,6 +342,7 @@ characters or fewer. Sliders write on release, switches at once; there is no Sav
 | `al_mil_nm` | UShort | 25 | Alerts | "Within", 5..250 nm (0 = anywhere on the radar) |
 | `al_rep_min` | UChar | 0 | Alerts | Repeat: 0 once per aircraft, else every 5, 15 or 30 minutes |
 | `al_wake` | Bool | true | Alerts | Wake the screen for an alert |
+| `al_quiet` | Bool | false | Alerts | Alert in quiet hours: alerts sound and light the screen inside the overnight window |
 | `al_emerg` | Bool | true | Alerts | Emergency squawk alert |
 | `home_set` | Bool | false | Data, set-up | Home location has been entered |
 | `home_lat` | Double | none | Data, set-up | Home latitude, decimal degrees, north positive |
@@ -893,7 +894,7 @@ Tabs, in order: **Display, Sound, Radar, Alerts, WiFi, Data, Device**.
 | Display | ![Display](mocks/img/SettingsDisplay.png) | Identical to SigenStorPanel: BRIGHTNESS (In use, Dimmed, Dim after), ROOM SENSOR ("Off when empty for", with a status hint such as "Someone here, 1.4 m away" or "No sensor answering..."), OVERNIGHT (Backlight off, FROM, UNTIL in 15-minute steps), MOUNTING (Upside down). **Added: a Time zone row.** |
 | Sound | ![Sound](mocks/img/SettingsSound.png) | SPEAKER Volume (0 is Off; releasing the slider plays the Preview note); cue switches: When it starts, Taps, Military alert, Emergency, New aircraft (switching one on plays it); a **Test** button for each alert cue; the hint "Silent in the overnight hours, and while the room sensor sees nobody." |
 | Radar | ![Radar](mocks/img/SettingsRadar.png) | Starting range; Units (Aviation / Metric / Imperial); Show: range rings, sweep, coastline, airports, labels; trails (Off / Short / Medium / Long: 1, 3 and 5 minutes); Filters: hide aircraft on the ground, altitude minimum and maximum, military only, most aircraft shown (20 to 500, then "No limit"). Until the base map exists (M9) the coastline and airports switches are hidden |
-| Alerts | ![Alerts](mocks/img/SettingsAlerts.png) | MILITARY AIRCRAFT: switch, "Within" slider (5 to 250 nm; the end of the slider is "Anywhere on the radar"), Repeat (Once / 5 min / 15 min / 30 min), Wake the screen; EMERGENCY SQUAWK: switch; WATCH LIST: a row marked for a later version |
+| Alerts | ![Alerts](mocks/img/SettingsAlerts.png) | MILITARY AIRCRAFT: switch, "Within" slider (5 to 250 nm; the end of the slider is "Anywhere on the radar"), Repeat (Once / 5 min / 15 min / 30 min), Wake the screen, Alert in quiet hours (off by default); EMERGENCY SQUAWK: switch; WATCH LIST: a row marked for a later version |
 | WiFi | ![WiFi](mocks/img/SettingsWifi.png) | Identical to SigenStorPanel: CONNECTED TO (signal, IP address, channel), SAVED NETWORKS with Forget, **Add a network** |
 | Data | ![Data](mocks/img/SettingsData.png) | HOME LOCATION latitude and longitude (the signed numeric keypad from SigenStorPanel's Solar page), with the hint "Kept on this device and sent only to the feed, to ask for the aircraft near it. A nearby town is close enough."; Feed (adsb.fi / adsb.lol / Automatic, default Automatic); "Refresh every" slider, 2 to 30 s, with the hint "Read less often when the screen is dimmed, and at ranges of 100 nm and more."; LOOKUPS with three rows, each showing its source and state: "Routes in the list" (adsb.lol, with a switch), "Aircraft details" (adsbdb.com), "Photos" (planespotters.net, with a switch), and the hint "Routes are asked for as aircraft appear, from adsb.lol whichever feed is chosen; details and photos when you open one."; last reading, failures and data received today |
 | Device | ![Device](mocks/img/SettingsDevice.png) | Identical to SigenStorPanel: PERFORMANCE rows ("Last reading" and "Failures in a row" re-pointed at the feed), Restart, Crash details; FIRMWARE version, status, Check automatically, Check now, Install; ON THE NETWORK host, IP, MAC, Rename. **Added: an "About and credits" row.** |
@@ -1002,7 +1003,8 @@ count ("+2 more"). Alert banners outrank system banners.
 | Situation | Sound | Backlight |
 |---|---|---|
 | Normal (someone present, outside the overnight window) | plays | already on; a dimmed screen is lifted to full |
-| Overnight window | **silent** | off; lit for 30 s by the alert only if "Wake the screen" is on |
+| Overnight window, "Alert in quiet hours" off (default) | **silent** | stays off; the banner is waiting when the screen is next lit |
+| Overnight window, "Alert in quiet hours" on | plays | lit for 30 s by the alert if "Wake the screen" is on |
 | Room sensor answering and seeing nobody | **silent** | off; lit for 30 s by the alert only if "Wake the screen" is on |
 | Volume 0, or the cue's switch off | silent | as above |
 | During a firmware install | silent | held dark |
@@ -1010,8 +1012,9 @@ count ("+2 more"). Alert banners outrank system banners.
 | First poll after boot or after an alert setting is changed | **silent** (cold seed, 6.2) | no change; nothing is shown for aircraft already inside |
 
 So SigenStorPanel's quiet rule ("Silent in the overnight hours, and while the room sensor sees
-nobody") always wins for sound, and "Wake the screen" governs the backlight only, including
-overnight, as the mock-up's hint says. A banner raised while nobody was there stays up while the
+nobody") wins for sound unless the owner switches on "Alert in quiet hours" (decided by the owner
+on 12 December 2026: whether alerts show in quiet hours is an option). "Wake the screen" governs
+the backlight in an empty room, and overnight only when that option is on. A banner raised while nobody was there stays up while the
 condition holds, so someone walking in sees it. While the backlight is off, alerts can only fire
 at the slow background cadence of section 4.2 (one poll every 30 s), and only if "Wake the
 screen" is on. With it off, polling stops; when the screen is next lit the first poll is a
@@ -1236,13 +1239,11 @@ the real slug, before the address is given to anyone.
 
 ### 10.1 Questions for the owner
 
-1. **Board revision.** Is the unit V1.x or V2.0? It decides the build environment
+1. **Board revision (not yet known).** Is the unit V1.x or V2.0? It decides the build environment
    (`esp32-p4` or `esp32-p4_r3`), the sound driver and the OTA slug. Answered at M1 from the
    silkscreen and the chip revision.
-2. **"Radar on/off".** The plan reads this as SigenStorPanel's room sensor: the "Off when empty
-   for" slider under ROOM SENSOR on the Display page, with Never as "off". Is that right, or is
-   an explicit on/off switch wanted (for the sensor, or for the aircraft radar itself, meaning
-   stop polling and blank the scope)?
+2. **"Radar on/off". Answered:** it is the room sensor switching the screen off when nobody is
+   around, as on SigenStorPanel's Display page.
 3. **Home location, and a web page later.** Version 1 takes latitude and longitude on the keypad
    and stores them only on the device. Is typing decimal degrees acceptable? Is a web page for
    set-up (for example a map to pick the location) wanted in a later phase? Is rounding the
@@ -1259,8 +1260,8 @@ the real slug, before the address is given to anyone.
    shown on tapping the photo acceptable, and should planespotters be asked, given that the
    firmware will be distributed? Until this is decided, photographs ship switched off, with the
    drawn silhouette in their place.
-8. **Alerts when nobody is there.** The plan keeps sound silent overnight and in an empty room,
-   and lets "Wake the screen" light the backlight even overnight. Is that the wanted behaviour?
+8. **Alerts in quiet hours. Answered:** an option, "Alert in quiet hours" on the Alerts page,
+   off by default (6.5).
 9. **GitHub Pages address.** Updates are assumed to be served from the owner's GitHub Pages
    under `/SkyRadar/<slug>/`, as SigenStorPanel's are. To confirm before M10.
 10. **BOOT key.** The plan gives a short press "step the range outwards" and a 2 s hold "back to

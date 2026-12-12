@@ -12,10 +12,10 @@ function render() {
     k.hint('Slide to the end for anywhere on the radar.') +
     k.row('<span style="font-size:24px;line-height:29px;white-space:nowrap">Repeat</span>',
       k.segmented(['Once', '5 min', '15 min', '30 min'], 0, { w: 400, size: 18, style: 'flex:none;' }), { h: 58 }) +
-    k.hint('Once is one alert for each aircraft.') +
     k.divider() +
     k.switchRow('Wake the screen', true) +
-    k.hint('Lights the backlight for an alert, even overnight.'),
+    k.switchRow('Alert in quiet hours', false) +
+    k.hint('Off: silent and dark during the overnight hours.'),
     { w: 560, gap: 11 });
 
   const right = k.card(
