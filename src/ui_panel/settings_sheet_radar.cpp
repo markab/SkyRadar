@@ -38,6 +38,7 @@ lv_obj_t* s_range = nullptr;
 lv_obj_t* s_range_value = nullptr;
 lv_obj_t* s_units = nullptr;
 lv_obj_t* s_trails = nullptr;
+lv_obj_t* s_label_line = nullptr;
 lv_obj_t* s_alt_min = nullptr;
 lv_obj_t* s_alt_max = nullptr;
 lv_obj_t* s_max_ac = nullptr;
@@ -157,6 +158,8 @@ void refresh() {
   lv_btnmatrix_set_btn_ctrl(s_units, static_cast<uint16_t>(s_cfg.units), LV_BTNMATRIX_CTRL_CHECKED);
   lv_btnmatrix_set_btn_ctrl(s_trails, static_cast<uint16_t>(s_cfg.trails),
                             LV_BTNMATRIX_CTRL_CHECKED);
+  lv_btnmatrix_set_btn_ctrl(s_label_line, static_cast<uint16_t>(s_cfg.label_line),
+                            LV_BTNMATRIX_CTRL_CHECKED);
   format_altitude(value, sizeof(value), s_cfg.alt_min_ft, "Ground");
   lv_label_set_text(s_alt_min, value);
   format_altitude(value, sizeof(value), s_cfg.alt_max_ft, "No limit");
@@ -264,6 +267,15 @@ void on_trails(lv_event_t* /*event*/) {
     return;
   }
   s_cfg.trails = static_cast<Trails>(picked);
+  save();
+}
+
+void on_label_line(lv_event_t* /*event*/) {
+  const uint16_t picked = lv_btnmatrix_get_selected_btn(s_label_line);
+  if (picked > 1) {
+    return;
+  }
+  s_cfg.label_line = static_cast<LabelLine>(picked);
   save();
 }
 
@@ -470,13 +482,15 @@ void radar_build_page(lv_obj_t* tile) {
   lv_obj_t* body = page_body(tile);
 
   lv_obj_t* left = card(body, 560, CARD_H);
-  lv_obj_set_style_pad_row(left, 9, LV_PART_MAIN);
+  lv_obj_set_style_pad_row(left, 5, LV_PART_MAIN);
   caption(left, "SCOPE");
   s_range = stepped_slider(left, "Range at start", kRangeStepCount - 1, &s_range_value, on_range);
   static const char* UNITS[] = {"Aviation", "Metric", "Imperial", ""};
   s_units = choice_row(left, "Units", UNITS, 360, on_units);
   static const char* TRAILS[] = {"Off", "Short", "Medium", "Long", ""};
   s_trails = choice_row(left, "Trails", TRAILS, 360, on_trails);
+  static const char* LABEL_LINES[] = {"Flight level", "Aircraft type", ""};
+  s_label_line = choice_row(left, "Labels show", LABEL_LINES, 360, on_label_line);
   divider(left);
   caption(left, "FILTERS");
   lv_obj_t* altitude = row(left);

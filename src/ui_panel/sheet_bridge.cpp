@@ -50,6 +50,7 @@ void on_settings(const Settings& from) {
   st.range_nm = from.range_nm;
   st.units = from.units;
   st.trails = from.trails;
+  st.label_line = from.label_line;
   st.alt_min_ft = from.alt_min_ft;
   st.alt_max_ft = from.alt_max_ft;
   st.max_ac = from.max_ac;

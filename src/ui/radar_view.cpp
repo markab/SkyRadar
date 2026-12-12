@@ -443,12 +443,15 @@ void overlay_draw(lv_event_t* e) {
       const Aircraft& ac = *drawn[i].ac;
       const lv_coord_t x = drawn[i].x, y = drawn[i].y;
       char level[20];
-      fmt::flight_level(ac, st.units, level, sizeof level);
+      // The aircraft type instead, when that is asked for and known.
+      const bool as_type = st.label_line == LabelLine::Type && ac.type[0] != '\0';
+      if (as_type) snprintf(level, sizeof level, "%s", ac.type);
+      else fmt::flight_level(ac, st.units, level, sizeof level);
       lv_point_t s1, s2;
       lv_txt_get_size(&s1, ac.label(), theme::font(14), 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
       lv_txt_get_size(&s2, level, theme::font(14), 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
       const lv_coord_t mil_w = ac.military ? 38 : 0;
-      const lv_coord_t arrow_w = fabsf(ac.vs) >= 150 ? 12 : 0;
+      const lv_coord_t arrow_w = !as_type && fabsf(ac.vs) >= 150 ? 12 : 0;
       const lv_coord_t w = LV_MAX(s1.x + mil_w, s2.x + arrow_w), h = 34;
       const lv_coord_t gap = 16;
       const lv_point_t offsets[8] = {

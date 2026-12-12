@@ -432,6 +432,7 @@ int main(int argc, char** argv) {
     else if (!strcmp(argv[i], "--shot") && i + 1 < argc) shot_dir = argv[++i];
     else if (!strcmp(argv[i], "--demo")) demo = true;
     else if (!strcmp(argv[i], "--range") && i + 1 < argc) s_settings.range_nm = static_cast<uint16_t>(atoi(argv[++i]));
+    else if (!strcmp(argv[i], "--types")) s_settings.label_line = LabelLine::Type;
     else if (!strcmp(argv[i], "--live") && i + 1 < argc) {
       s_live = true;
       if (sscanf(argv[++i], "%lf,%lf", &s_settings.home_lat, &s_settings.home_lon) != 2) {

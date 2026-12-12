@@ -46,6 +46,7 @@ void each_field(Store& io, Settings& s) {
   io.flag("show_labels", s.show_labels);
   io.flag("show_ground", s.show_ground);
   io.as_u8("trails", s.trails);
+  io.as_u8("label_line", s.label_line);
   io.i32("alt_min", s.alt_min_ft);
   io.i32("alt_max", s.alt_max_ft);
   io.flag("mil_only", s.mil_only);
@@ -123,6 +124,9 @@ void make_sane(Settings& s) {
   }
   if (static_cast<uint8_t>(s.units) > 2) {
     s.units = Units::Aviation;
+  }
+  if (static_cast<uint8_t>(s.label_line) > 1) {
+    s.label_line = LabelLine::Level;
   }
   if (static_cast<uint8_t>(s.trails) > 3) {
     s.trails = Trails::Short;

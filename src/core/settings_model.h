@@ -7,6 +7,8 @@
 
 enum class Units : uint8_t { Aviation = 0, Metric = 1, Imperial = 2 };
 enum class Trails : uint8_t { Off = 0, Short = 1, Medium = 2, Long = 3 };
+// The second line of an aircraft's label on the scope.
+enum class LabelLine : uint8_t { Level = 0, Type = 1 };
 enum class FeedChoice : uint8_t { AdsbFi = 0, AdsbLol = 1, Automatic = 2 };
 
 // Bits of Settings::sound_mask.
@@ -43,6 +45,7 @@ struct Settings {
   bool show_borders = true;
   bool show_airports = true;
   bool show_labels = true;
+  LabelLine label_line = LabelLine::Level;
   bool show_ground = true;
   Trails trails = Trails::Short;
   int32_t alt_min_ft = 0;      // 0 = no lower limit
