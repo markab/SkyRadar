@@ -89,34 +89,43 @@ void host_request_lookup(uint32_t hex, const char* flight) {
 
 // Something that changes what is read (home, range, the alert circle) or how
 // it is judged. Shared by the radar's own buttons and the sheet.
-void apply_settings() {
-  static double last_lat = 0, last_lon = 0;
-  static bool last_home = false;
-  static uint16_t last_radius = 0;
-  static char last_tz[sizeof(Settings::tz)] = "";
+// What the settings were when last acted on, to tell what a change touched.
+struct Applied {
+  bool home = false;
+  double lat = 0, lon = 0;
+  uint16_t radius = 0;
+  char tz[sizeof(Settings::tz)] = "";
+} s_applied;
 
+// At boot: the settings as loaded are already in force.
+void note_settings() {
+  const Settings& settings = settings_get();
+  s_applied.home = settings.has_home;
+  s_applied.lat = settings.home_lat;
+  s_applied.lon = settings.home_lon;
+  s_applied.radius = static_cast<uint16_t>(feed_radius_nm(settings));
+  snprintf(s_applied.tz, sizeof(s_applied.tz), "%s", settings.tz);
+}
+
+void apply_settings() {
   const Settings& settings = settings_get();
   settings_changed();
 
-  const bool moved = settings.has_home != last_home || settings.home_lat != last_lat ||
-                     settings.home_lon != last_lon;
+  const bool moved = settings.has_home != s_applied.home || settings.home_lat != s_applied.lat ||
+                     settings.home_lon != s_applied.lon;
   if (moved) {
-    last_home = settings.has_home;
-    last_lat = settings.home_lat;
-    last_lon = settings.home_lon;
     // Everything known was measured from the old place.
     s_store->clear();
     s_store->set_home({settings.home_lat, settings.home_lon});
   }
-  const uint16_t radius = static_cast<uint16_t>(feed_radius_nm(settings));
-  if (moved || radius != last_radius) {
-    last_radius = radius;
+  const bool wider = feed_radius_nm(settings) != s_applied.radius;
+  if (moved || wider) {
     poller_wake();
   }
-  if (strcmp(last_tz, settings.tz) != 0) {
-    snprintf(last_tz, sizeof(last_tz), "%s", settings.tz);
+  if (strcmp(s_applied.tz, settings.tz) != 0) {
     apply_time_zone();
   }
+  note_settings();
   // What is already inside a changed circle is not news.
   s_alerts.reseed();
 }
@@ -546,6 +555,7 @@ void setup() {
   touch_scan_i2c();
 
   settings_begin();
+  note_settings();
   apply_time_zone();
   log_stage("settings");
 

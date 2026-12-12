@@ -1,0 +1,47 @@
+# Builds the simulator and runs the logic checks, then compiles the firmware.
+# It publishes nothing: there is no release or deploy step here by design.
+name: CI
+
+on:
+  push:
+    branches: [dev, main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  simulator:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install SDL2 and libcurl
+        run: sudo apt-get update && sudo apt-get install -y libsdl2-dev libcurl4-openssl-dev
+      - name: Fetch LVGL and ArduinoJson
+        run: tools/fetch_deps.sh
+      - name: Build
+        run: cmake -B build && cmake --build build -j
+      - name: Logic checks
+        run: build/skyradar-sim --selftest
+      - name: Screenshots
+        run: mkdir -p shots && SDL_VIDEODRIVER=dummy build/skyradar-sim --shot shots
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: shots
+
+  firmware:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install PlatformIO
+        run: pip install platformio
+      - name: Compile for the panel
+        run: pio run -e panel
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware-panel-9
+          path: .pio/build/panel/firmware.bin

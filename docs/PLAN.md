@@ -4,14 +4,14 @@ SkyRadar is firmware for the Elecrow CrowPanel Advanced 9" ESP32-P4 (1024x600 la
 capacitive touch). It shows live ADS-B aircraft around a home location, taken from free online
 community feeds, on a radar scope with a list of aircraft beside it.
 
-Status of this document: milestone M0 (plan and mock-ups). No firmware exists yet and the board
-has not arrived. Every statement about the 9-inch hardware, and every statement about a data
-provider that could not be checked first-hand, is marked **to verify**. Research was done on
-2026-12-12 with the provider hosts and elecrow.com unreachable, so no live API call was made and
-no payload was measured.
+Status of this document: this is the design, written on 2026-12-12 before anything was built.
+The simulator and the firmware now exist; [`STATUS.md`](STATUS.md) says how far the build has
+got, what was measured since, and where it departs from what is written here. Every statement
+below about the 9-inch hardware is still **to verify**: the board has not arrived.
 
 Companion documents:
 
+- [`STATUS.md`](STATUS.md): what is built and checked so far.
 - [`BRINGUP.md`](BRINGUP.md): the day-one hardware checklist.
 - [`board_crowpanel_90.h.draft`](board_crowpanel_90.h.draft): the draft board header.
 - [`mocks/index.html`](mocks/index.html): click-through mock-ups of every screen; images in
@@ -36,7 +36,7 @@ Reference projects, named throughout:
 
 | # | Feature | Summary |
 |---|---|---|
-| 1 | Radar scope | North-up scope centred on Home with labelled range rings, a faint coastline, airport markers with IATA codes and an optional slow sweep. |
+| 1 | Radar scope | North-up scope centred on Home with labelled range rings, a faint coastline and country borders, airport markers with IATA codes and an optional slow sweep. |
 | 2 | Aircraft list | A permanent panel beside the scope listing aircraft nearest first, with distance and bearing, altitude and climb or descent. |
 | 3 | Lookup and picture | Tapping an aircraft on the scope or in the list opens a detail card: photograph with credit, registration, type, operator, route and live figures. |
 | 4 | Tracking mode | Pressing Track shows only that aircraft with the track line SkyRadar has recorded for it, live telemetry and an altitude profile, until it leaves coverage or tracking is stopped. |
