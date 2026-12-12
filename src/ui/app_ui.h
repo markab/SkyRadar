@@ -13,6 +13,7 @@
 #include "core/aircraft.h"
 #include "core/alert_engine.h"
 #include "core/lookup.h"
+#include "core/photo.h"
 #include "core/settings_model.h"
 
 
@@ -30,7 +31,14 @@ struct AppHost {
   void (*open_settings)();
   void (*play_cue)(uint8_t cue);    // SoundCue
   void (*wake_screen)();            // an alert wants the backlight
+  // Fetch the photograph of an aircraft that was just opened. Answer with
+  // app_ui_set_photo(), with an empty image when there is none.
+  void (*request_photo)(uint32_t hex);
 };
+
+// The size of the photograph box on the detail screen.
+static constexpr int kPhotoBoxW = 376;
+static constexpr int kPhotoBoxH = 196;
 
 void app_ui_begin(lv_obj_t* screen, AircraftStore* store, Settings* settings, AlertEngine* alerts,
                   const AppHost* host);
@@ -42,6 +50,8 @@ void app_ui_tick(uint32_t now_ms);
 void app_ui_on_poll(const AlertEvent& event, uint32_t now_ms);
 
 void app_ui_set_lookup(uint32_t hex, const LookupInfo& info);
+// Takes the pixels: the caller must not free or reuse them.
+void app_ui_set_photo(uint32_t hex, const PhotoImage& image);
 void app_ui_set_feed(const FeedStatus& status);
 void app_ui_set_clock(int hour, int minute);   // -1 hides it (no time yet)
 

@@ -28,8 +28,9 @@ what was checked and how to run it.
 ## Data sources and terms
 
 SkyRadar reads aircraft positions from [adsb.fi](https://adsb.fi/) and
-[adsb.lol](https://adsb.lol), and routes and aircraft details from adsbdb.com. Photographs
-(planespotters.net) are planned and not built. Its base map is made from Natural Earth and
+[adsb.lol](https://adsb.lol), and routes and aircraft details from adsbdb.com. The photograph of
+an aircraft you open comes from [planespotters.net](https://www.planespotters.net/) and is
+credited on screen to its photographer. Its base map is made from Natural Earth and
 OurAirports data. Some ideas and field experience come from the capsule-radar project; none
 of its code, data or assets is used.
 

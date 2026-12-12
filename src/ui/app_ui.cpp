@@ -64,6 +64,17 @@ std::vector<uint32_t> s_rows;    // hex per row, in display order
 
 lv_obj_t* s_detail_page;
 lv_obj_t *s_d_call, *s_d_oper, *s_d_reg, *s_d_type, *s_d_photo_text, *s_d_type_name, *s_d_route;
+lv_obj_t *s_d_photo_img, *s_d_photo_credit;
+
+// The photograph of the aircraft that is open. One at a time: it is fetched
+// when the aircraft is opened and dropped when another is.
+enum class PhotoState : uint8_t { None, Loading, Ready, Missing };
+struct {
+  uint32_t hex = 0;
+  PhotoState state = PhotoState::None;
+  PhotoImage image;
+  lv_img_dsc_t dsc = {};
+} s_photo;
 lv_obj_t *s_d_val[6], *s_d_unit[6];
 lv_obj_t* s_d_mil;
 
@@ -98,6 +109,11 @@ lv_obj_t* text_right(lv_obj_t* parent, lv_coord_t right, lv_coord_t y, int px, u
   lv_label_set_long_mode(label, LV_LABEL_LONG_CLIP);
   lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_RIGHT, 0);
   return label;
+}
+
+void set_hidden(lv_obj_t* obj, bool hidden) {
+  if (hidden) lv_obj_add_flag(obj, LV_OBJ_FLAG_HIDDEN);
+  else lv_obj_clear_flag(obj, LV_OBJ_FLAG_HIDDEN);
 }
 
 void set_text(lv_obj_t* label, const char* value) {
@@ -402,7 +418,13 @@ void refresh_detail() {
     else snprintf(route, sizeof route, "#8E8E93 No route known#");
   }
   set_text(s_d_route, route);
-  set_text(s_d_photo_text, s_settings->photos_on ? "No photograph" : "Photographs are switched off");
+  const bool have_photo = s_photo.hex == ac->hex && s_photo.state == PhotoState::Ready && s_settings->photos_on;
+  set_hidden(s_d_photo_img, !have_photo);
+  set_hidden(s_d_photo_credit, !have_photo);
+  set_hidden(s_d_photo_text, have_photo);
+  set_text(s_d_photo_text, !s_settings->photos_on ? "Photographs are switched off"
+                           : s_photo.hex == ac->hex && s_photo.state == PhotoState::Loading ? "Finding a photograph..."
+                                                                                             : "No photograph");
   if (ac->military && s_alerts->is_active(ac->hex) && s_settings->al_mil_nm > 0) {
     char range_text[16], warn[64];
     fmt::range(s_settings->al_mil_nm, s_settings->units, range_text, sizeof range_text);
@@ -735,8 +757,23 @@ void build(lv_obj_t* screen) {
   lv_obj_set_style_bg_color(photo, theme::colour(theme::kCard), 0);
   lv_obj_set_style_bg_opa(photo, LV_OPA_COVER, 0);
   lv_obj_set_style_radius(photo, 16, 0);
+  lv_obj_set_style_clip_corner(photo, true, 0);
   s_d_photo_text = text(photo, 0, 0, 18, theme::kMuted);
   lv_obj_center(s_d_photo_text);
+  s_d_photo_img = lv_img_create(photo);
+  lv_obj_set_pos(s_d_photo_img, 0, 0);
+  lv_obj_add_flag(s_d_photo_img, LV_OBJ_FLAG_HIDDEN);
+  // The photographer's name and the site's, over the foot of the picture.
+  s_d_photo_credit = text(photo, 0, 0, 14, theme::kText);
+  lv_obj_set_style_bg_color(s_d_photo_credit, lv_color_black(), 0);
+  lv_obj_set_style_bg_opa(s_d_photo_credit, LV_OPA_60, 0);
+  lv_obj_set_style_pad_hor(s_d_photo_credit, 8, 0);
+  lv_obj_set_style_pad_ver(s_d_photo_credit, 3, 0);
+  lv_obj_set_style_radius(s_d_photo_credit, 8, 0);
+  lv_obj_set_style_max_width(s_d_photo_credit, kPhotoBoxW - 16, 0);
+  lv_label_set_long_mode(s_d_photo_credit, LV_LABEL_LONG_DOT);
+  lv_obj_align(s_d_photo_credit, LV_ALIGN_BOTTOM_RIGHT, -8, -8);
+  lv_obj_add_flag(s_d_photo_credit, LV_OBJ_FLAG_HIDDEN);
   s_d_type_name = text(s_detail_page, 24, 300, 24, theme::kText);
   lv_obj_set_width(s_d_type_name, 376);
   lv_label_set_long_mode(s_d_type_name, LV_LABEL_LONG_DOT);
@@ -907,9 +944,52 @@ void app_ui_show_list() {
   show_page(Mode::List);
 }
 
+void drop_photo() {
+  if (s_d_photo_img) {
+    lv_obj_add_flag(s_d_photo_img, LV_OBJ_FLAG_HIDDEN);
+    lv_img_cache_invalidate_src(&s_photo.dsc);
+  }
+  photo_free(&s_photo.image);
+  s_photo.hex = 0;
+  s_photo.state = PhotoState::None;
+}
+
+void app_ui_set_photo(uint32_t hex, const PhotoImage& image) {
+  PhotoImage taken = image;
+  // An answer for an aircraft that is no longer the one open is not wanted.
+  if (hex != s_photo.hex || s_photo.state != PhotoState::Loading) {
+    photo_free(&taken);
+    return;
+  }
+  if (taken.pixels == nullptr) {
+    s_photo.state = PhotoState::Missing;
+  } else {
+    s_photo.image = taken;
+    s_photo.state = PhotoState::Ready;
+    s_photo.dsc = {};
+    s_photo.dsc.header.cf = LV_IMG_CF_TRUE_COLOR;
+    s_photo.dsc.header.w = static_cast<uint32_t>(taken.width);
+    s_photo.dsc.header.h = static_cast<uint32_t>(taken.height);
+    s_photo.dsc.data_size = static_cast<uint32_t>(taken.width) * taken.height * 2;
+    s_photo.dsc.data = reinterpret_cast<const uint8_t*>(taken.pixels);
+    lv_img_cache_invalidate_src(&s_photo.dsc);
+    lv_img_set_src(s_d_photo_img, &s_photo.dsc);
+    set_text(s_d_photo_credit, taken.credit);
+  }
+  s_last_panel_ms = 0;
+}
+
 void app_ui_select(uint32_t hex) {
   const Aircraft* ac = s_store->find(hex);
   if (!ac) return;
+  if (s_photo.hex != hex) {
+    drop_photo();
+    if (s_settings->photos_on && s_host && s_host->request_photo) {
+      s_photo.hex = hex;
+      s_photo.state = PhotoState::Loading;
+      s_host->request_photo(hex);
+    }
+  }
   s_focus = hex;
   s_store->set_focus(hex);
   const LookupInfo* have = lookup_for(hex);

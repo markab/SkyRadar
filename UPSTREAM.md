@@ -37,3 +37,10 @@ return. No code, artwork or layout was copied from it.
 - Airports: [OurAirports](https://ourairports.com/data/), public domain.
 - Live aircraft: [adsb.fi](https://adsb.fi/) and [adsb.lol](https://adsb.lol/).
 - Routes: [adsbdb](https://www.adsbdb.com/).
+- Photographs: [planespotters.net](https://www.planespotters.net/), each credited on screen to
+  its photographer. Their terms: <https://www.planespotters.net/photo/api>.
+
+## Third-party code
+
+- `src/third_party/stb/stb_image.h`: [stb_image](https://github.com/nothings/stb) v2.34 by
+  Sean Barrett and contributors, public domain (or MIT). Built for JPEG only. Unmodified.

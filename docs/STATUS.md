@@ -57,8 +57,17 @@ send `dbFlags`, which the military alert rests on; adsb.fi also sends the long t
   Natural Earth 1:50m rather than 1:10m: 45,000 coastline points and 11,600 border points for
   the whole world, about 230 KB in flash. It is plain at 5 nm and right at 50 nm and up.
 - **The base map arrived early** (the plan had it at M9), so its switches are never hidden.
-- **Photographs are not built.** The switch is off and not shown; the detail screen says so.
-  The planespotters.net terms still need reading (plan, section 4.6).
+- **Photographs** come from planespotters.net when an aircraft is opened, and only then. The
+  large thumbnail is decoded with `stb_image` (they are progressive JPEGs), cropped to fill the
+  picture area rather than letterboxed, and held in memory only while that aircraft is open.
+  The photographer's name and "planespotters.net" are drawn on the picture. Only pictures on
+  planespotters' own image host are fetched. There is a switch on the Data page.
+  **The planespotters.net terms have not been read first-hand** (their page would not load
+  from the build machine). The plan (4.7) lists what they are thought to ask for; of that,
+  the link to the photo's page (a QR code when the picture is tapped) and a User-Agent with a
+  contact address are not built. The owner should read
+  <https://www.planespotters.net/photo/api> before publishing, and switch photographs off by
+  default if the terms cannot be met.
 - **The sweep is not built**, and its switch is not shown.
 - **Time zone** is chosen from a short list with a stepper on the Data page, not from a
   scrolling list on the Display page.
@@ -74,7 +83,8 @@ send `dbFlags`, which the military alert rests on; adsb.fi also sends the long t
 - Bring-up on the panel ([`BRINGUP.md`](BRINGUP.md)). The board revision (V1.x or V2.0) is not
   known; the firmware is built for V1.x. V2.0 needs `board = esp32-p4_r3` and a different
   audio codec.
-- Photographs.
+- Photographs on the panel itself: downloaded and decoded in the simulator against the live
+  service, compiled for the panel, never run on it.
 - Publishing: no release workflow, no version bump, nothing on `main`. These wait for the
   owner's say-so.
 - The route database is only as good as its callsign table: a callsign reused for another

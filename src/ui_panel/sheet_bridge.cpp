@@ -72,6 +72,7 @@ void on_settings(const Settings& from) {
   st.feed = from.feed;
   st.poll_s = from.poll_s;
   st.routes_on = from.routes_on;
+  st.photos_on = from.photos_on;
   for (size_t i = 0; i < sizeof(st.tz); ++i) {
     st.tz[i] = from.tz[i];
   }

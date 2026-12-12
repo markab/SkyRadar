@@ -12,6 +12,7 @@
 #include "core/feed_parse.h"
 #include "core/feed_plan.h"
 #include "core/lookup.h"
+#include "core/photo.h"
 #include "core/format.h"
 #include "core/geo.h"
 #include "core/mock_traffic.h"
@@ -158,6 +159,38 @@ void test_feed_plan() {
   check(fixed.wait_ms(st) == 60000, "the wait stops growing at a minute");
 }
 
+void test_photo() {
+  char url[80];
+  photo_api_url(0x3C6542, url, sizeof url);
+  check(!strcmp(url, "https://api.planespotters.net/pub/photos/hex/3c6542"), "photo address");
+  std::string file;
+  if (read_file("test/fixtures/planespotters_photo.json", &file)) {
+    const PhotoRef ref = photo_parse(file.data(), file.size());
+    check(ref.found && strstr(ref.url, "https://t.plnspttrs.net/") == ref.url && strstr(ref.url, "_280.jpg"), "photo reply: the large thumbnail");
+    check(!strcmp(ref.photographer, "Gerrit Griem"), "photo reply: the photographer");
+    char credit[80];
+    photo_credit(ref, credit, sizeof credit);
+    check(strstr(credit, "Gerrit Griem") && strstr(credit, "planespotters.net"), "credit names the photographer and the site");
+  } else printf("skip  planespotters_photo.json (not found)\n");
+  check(!photo_parse("{\"photos\":[]}", 13).found, "no photograph is not found");
+  const char* elsewhere = "{\"photos\":[{\"thumbnail_large\":{\"src\":\"https://example.com/a.jpg\"},\"photographer\":\"x\"}]}";
+  check(!photo_parse(elsewhere, strlen(elsewhere)).found, "a picture on another host is refused");
+
+  PhotoImage image;
+  if (read_file("test/fixtures/photo_sample.jpg", &file)) {
+    const bool ok = photo_decode(reinterpret_cast<const uint8_t*>(file.data()), file.size(), 376, 196, &image);
+    check(ok && image.width == 376 && image.height == 196 && image.pixels, "a progressive JPEG decodes to the box");
+    // Sky at the top (blue the strongest), grass at the foot (green the strongest).
+    if (ok) {
+      const uint16_t sky = image.pixels[10 * 376 + 10], grass = image.pixels[190 * 376 + 10];
+      check((sky & 0x1F) > (sky >> 11) && ((grass >> 5) & 0x3F) / 2 > (grass & 0x1F), "and the picture is the right way up and in colour");
+    }
+    photo_free(&image);
+    check(image.pixels == nullptr, "freeing empties the image");
+  } else printf("skip  photo_sample.jpg (not found)\n");
+  check(!photo_decode(reinterpret_cast<const uint8_t*>("not a jpeg at all"), 17, 376, 196, &image) && !image.pixels, "rubbish does not decode");
+}
+
 void test_store() {
   AircraftStore store;
   const geo::LatLon home{51.28, -0.78};
@@ -281,6 +314,7 @@ int selftest_run() {
   test_parser();
   test_lookup();
   test_feed_plan();
+  test_photo();
   test_store();
   test_alerts();
   test_format();

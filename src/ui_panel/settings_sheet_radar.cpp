@@ -68,6 +68,7 @@ lv_obj_t* s_poll_value = nullptr;
 lv_obj_t* s_last_read = nullptr;
 lv_obj_t* s_failures = nullptr;
 lv_obj_t* s_routes = nullptr;
+lv_obj_t* s_photos = nullptr;
 lv_obj_t* s_tz_value = nullptr;
 
 // A switch and the setting it holds.
@@ -82,6 +83,7 @@ const Flag FLAGS[] = {
     {&s_mil_only, &Settings::mil_only},         {&s_al_mil, &Settings::al_mil},
     {&s_al_wake, &Settings::al_wake},           {&s_al_quiet, &Settings::al_quiet},
     {&s_al_emerg, &Settings::al_emerg},         {&s_routes, &Settings::routes_on},
+    {&s_photos, &Settings::photos_on},
 };
 
 void save() {
@@ -558,10 +560,10 @@ void data_build_page(lv_obj_t* tile) {
 
   lv_obj_t* more = card(column, 360, LV_SIZE_CONTENT);
   lv_obj_set_flex_grow(more, 1);
-  lv_obj_set_style_pad_row(more, 8, LV_PART_MAIN);
-  caption(more, "ROUTES");
-  flag_row(more, "Look them up", &s_routes);
-  divider(more);
+  lv_obj_set_style_pad_row(more, 6, LV_PART_MAIN);
+  caption(more, "LOOKUPS");
+  flag_row(more, "Routes", &s_routes);
+  flag_row(more, "Photographs", &s_photos);
   caption(more, "TIME ZONE");
   s_tz_value = stepper(more, 208, on_time_zone, -1, 1);
 

@@ -65,7 +65,7 @@ struct Settings {
   FeedChoice feed = FeedChoice::Automatic;
   uint16_t poll_s = 5;
   bool routes_on = true;
-  bool photos_on = false;      // off until the photo terms are settled (docs/PLAN.md)
+  bool photos_on = true;       // a photograph from planespotters.net when one is opened
 
   // Device.
   bool updates_auto = false;

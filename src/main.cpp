@@ -157,8 +157,12 @@ void host_wake_screen() {
   display_set_brightness(settings_get().bright);
 }
 
+void host_request_photo(uint32_t hex) {
+  poller_request_photo(hex, kPhotoBoxW, kPhotoBoxH);
+}
+
 const AppHost HOST = {host_request_lookup, host_settings_changed, host_open_settings,
-                      host_play_cue, host_wake_screen};
+                      host_play_cue, host_wake_screen,   host_request_photo};
 
 // ------------------------------------------------------ the settings sheet ---
 
@@ -497,6 +501,10 @@ void take_lookup() {
   LookupInfo info;
   if (poller_take_lookup(&hex, &info)) {
     app_ui_set_lookup(hex, info);
+  }
+  PhotoImage photo;
+  if (poller_take_photo(&hex, &photo)) {
+    app_ui_set_photo(hex, photo);
   }
 }
 

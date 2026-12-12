@@ -53,6 +53,16 @@ struct LookupAnswer {
   uint32_t hex = 0;
   LookupInfo info;
 } s_lookup_answer;
+struct PhotoRequest {
+  bool pending = false;
+  uint32_t hex = 0;
+  int box_w = 0, box_h = 0;
+} s_photo_request;
+struct PhotoAnswer {
+  bool ready = false;
+  uint32_t hex = 0;
+  PhotoImage image;
+} s_photo_answer;
 
 // Collects a response body into s_body. writeToStream() rather than
 // getString(), so the body goes to PSRAM and a chunked reply is decoded.
@@ -213,6 +223,35 @@ void lookup_once(uint32_t hex, const char* flight) {
   xSemaphoreGive(s_lock);
 }
 
+// Ask planespotters.net which photograph it has, fetch it, and cut it to the
+// box. Any failure along the way is simply "no photograph".
+void photo_once(uint32_t hex, int box_w, int box_h, bool online) {
+  PhotoImage image;
+  if (online) {
+    char url[160];
+    size_t length = 0;
+    photo_api_url(hex, url, sizeof(url));
+    if (http_get(url, &length) == HTTP_CODE_OK) {
+      const PhotoRef ref = photo_parse(s_body, length);
+      const uint32_t started = millis();
+      if (ref.found && http_get(ref.url, &length) == HTTP_CODE_OK &&
+          photo_decode(reinterpret_cast<const uint8_t*>(s_body), length, box_w, box_h, &image)) {
+        photo_credit(ref, image.credit, sizeof(image.credit));
+      }
+      Serial.printf("[photo] %06lx: %s, %u B, %lu ms\n", static_cast<unsigned long>(hex),
+                    image.pixels != nullptr ? "shown" : ref.found ? "could not be used" : "none",
+                    static_cast<unsigned>(length), static_cast<unsigned long>(millis() - started));
+    }
+  }
+  xSemaphoreTake(s_lock, portMAX_DELAY);
+  // One not collected yet is replaced, not leaked.
+  photo_free(&s_photo_answer.image);
+  s_photo_answer.ready = true;
+  s_photo_answer.hex = hex;
+  s_photo_answer.image = image;
+  xSemaphoreGive(s_lock);
+}
+
 void poll_task(void*) {
   FeedPlan plan;
   uint32_t next_poll_ms = 0;
@@ -228,10 +267,13 @@ void poll_task(void*) {
     const Settings settings = settings_snapshot();
 
     LookupRequest lookup;
+    PhotoRequest photo;
     bool wake = false;
     xSemaphoreTake(s_lock, portMAX_DELAY);
     lookup = s_lookup_request;
     s_lookup_request.pending = false;
+    photo = s_photo_request;
+    s_photo_request.pending = false;
     wake = s_wake;
     s_wake = false;
     xSemaphoreGive(s_lock);
@@ -247,6 +289,10 @@ void poll_task(void*) {
         s_lookup_answer.info.state = LookupInfo::kNotFound;
         xSemaphoreGive(s_lock);
       }
+    }
+
+    if (photo.pending) {
+      photo_once(photo.hex, photo.box_w, photo.box_h, online);
     }
 
     if (wake) {
@@ -328,6 +374,35 @@ void poller_request_lookup(uint32_t hex, const char* flight) {
            flight != nullptr ? flight : "");
   xSemaphoreGive(s_lock);
   xTaskNotifyGive(s_task);
+}
+
+void poller_request_photo(uint32_t hex, int box_w, int box_h) {
+  if (s_task == nullptr) {
+    return;
+  }
+  xSemaphoreTake(s_lock, portMAX_DELAY);
+  s_photo_request.pending = true;
+  s_photo_request.hex = hex;
+  s_photo_request.box_w = box_w;
+  s_photo_request.box_h = box_h;
+  xSemaphoreGive(s_lock);
+  xTaskNotifyGive(s_task);
+}
+
+bool poller_take_photo(uint32_t* hex, PhotoImage* out) {
+  if (s_lock == nullptr) {
+    return false;
+  }
+  xSemaphoreTake(s_lock, portMAX_DELAY);
+  const bool ready = s_photo_answer.ready;
+  if (ready) {
+    *hex = s_photo_answer.hex;
+    *out = s_photo_answer.image;
+    s_photo_answer.image = PhotoImage();
+    s_photo_answer.ready = false;
+  }
+  xSemaphoreGive(s_lock);
+  return ready;
 }
 
 bool poller_take_lookup(uint32_t* hex, LookupInfo* out) {

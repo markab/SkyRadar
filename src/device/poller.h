@@ -12,6 +12,7 @@
 #include "core/aircraft.h"
 #include "core/feed_plan.h"
 #include "core/lookup.h"
+#include "core/photo.h"
 
 struct PollStatus {
   bool ever_ok = false;
@@ -38,6 +39,14 @@ void poller_wake();
 // Ask who flies an aircraft and where it is going. One at a time: a second
 // request replaces one not yet started.
 void poller_request_lookup(uint32_t hex, const char* flight);
+
+// Fetch and decode the photograph of an aircraft, to fit a box of this size.
+// One at a time, like lookups.
+void poller_request_photo(uint32_t hex, int box_w, int box_h);
+
+// The photograph, once: the caller owns the pixels. An image with no pixels
+// means there is none. False when nothing has arrived since the last call.
+bool poller_take_photo(uint32_t* hex, PhotoImage* out);
 
 // The answer to a lookup, once. False when none has arrived since the last call.
 bool poller_take_lookup(uint32_t* hex, LookupInfo* out);

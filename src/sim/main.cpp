@@ -76,6 +76,37 @@ void host_lookup(uint32_t hex, const char* flight) {
   app_ui_set_lookup(hex, info);
 }
 // The radar's own controls (the range buttons) changed a setting.
+// The photograph, as the panel fetches it: ask which, fetch it, decode it.
+void host_photo(uint32_t hex) {
+  PhotoImage image;
+  if (s_live) {
+    char url[160];
+    std::string body;
+    long status = 0;
+    photo_api_url(hex, url, sizeof url);
+    if (http_get(url, &body, &status) && status == 200) {
+      const PhotoRef ref = photo_parse(body.data(), body.size());
+      if (ref.found && http_get(ref.url, &body, &status) && status == 200 &&
+          photo_decode(reinterpret_cast<const uint8_t*>(body.data()), body.size(), kPhotoBoxW, kPhotoBoxH, &image))
+        photo_credit(ref, image.credit, sizeof image.credit);
+      printf("[sim] photo %06x: %s\n", hex, image.pixels ? image.credit : "none");
+    }
+  } else {
+    // Invented traffic has no photographs: a recorded one stands in for one aircraft.
+    std::string jpeg;
+    FILE* f = hex == 0x400A17 ? fopen("test/fixtures/photo_sample.jpg", "rb") : nullptr;
+    if (f) {
+      char buf[8192];
+      size_t n;
+      while ((n = fread(buf, 1, sizeof buf, f)) > 0) jpeg.append(buf, n);
+      fclose(f);
+      if (photo_decode(reinterpret_cast<const uint8_t*>(jpeg.data()), jpeg.size(), kPhotoBoxW, kPhotoBoxH, &image))
+        snprintf(image.credit, sizeof image.credit, "Sample picture");
+    }
+  }
+  app_ui_set_photo(hex, image);
+}
+
 void host_settings_changed() {
   s_alerts.reseed();
   sheet_bridge_push();
@@ -83,7 +114,7 @@ void host_settings_changed() {
 void host_open_settings() { settings_sheet_open(settings_sheet_page(), true); }
 void host_play_cue(uint8_t cue) { printf("[sim] sound cue 0x%02X\n", cue); }
 void host_wake() { printf("[sim] wake the screen\n"); }
-const AppHost kHost = {host_lookup, host_settings_changed, host_open_settings, host_play_cue, host_wake};
+const AppHost kHost = {host_lookup, host_settings_changed, host_open_settings, host_play_cue, host_wake, host_photo};
 
 // ------------------------------------------------------- the settings sheet ---
 // The sheet is the panel's own. Here its device half is invented: a WiFi
