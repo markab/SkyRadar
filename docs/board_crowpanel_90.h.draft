@@ -1,0 +1,197 @@
+// Every pin and tunable for the Elecrow CrowPanel Advanced 9.0" ESP32-P4 HMI.
+//
+// 1024x600 IPS, EK79007 over 2-lane MIPI-DSI, GT911 capacitive touch, ESP32-P4
+// with 16 MB flash and 32 MB hex PSRAM, WiFi through an ESP32-C6 co-processor
+// over SDIO (esp-hosted). No PMIC: a charger, an STC8 power MCU on I2C (0x2F)
+// and a slide switch.
+//
+// NOTHING HERE HAS BEEN SEEN ON THE 9" HARDWARE YET. Values come from Elecrow's
+// example code and Eagle schematics, and from the 10.1" sibling, which shares
+// the P4 pin map and is proven on a V1.2 board. Replace each
+// TODO(confirm on hardware) with a "confirmed on hardware" note as it is proved.
+//
+// Two hardware generations exist and are NOT the same for firmware:
+//   V1.1 / V1.2 / V1.3   P4 rev < 3 (board = esp32-p4), I2S straight to NS4168 amps
+//   V2.0                 P4 rev 3.2 (board = esp32-p4_r3), ES8311 codec + MCLK,
+//                        ES7210 mics, PCF8563 RTC, J7 pins shifted
+// BOARD_CROWPANEL_90_V2 selects the V2.0 differences.
+// TODO(confirm on hardware): which generation the unit is.
+
+#pragma once
+
+#include <lvgl.h>
+#include <stdint.h>
+
+// --------------------------------------------------------- board identity ---
+
+#if defined(BOARD_CROWPANEL_90_V2)
+#define PUCK_BOARD_SLUG "panel-9.0-v2"   // placeholder name; decide in the plan
+#define PUCK_BOARD_NAME "Elecrow CrowPanel Advanced 9.0 ESP32-P4 V2.0"
+#else
+#define PUCK_BOARD_SLUG "panel-9.0"      // placeholder name; decide in the plan
+#define PUCK_BOARD_NAME "Elecrow CrowPanel Advanced 9.0 ESP32-P4"
+#endif
+
+static constexpr bool PUCK_DISPLAY_ROUND = false;
+
+// ---------------------------------------------------------------- display ---
+
+// Landscape, natively. About 132 ppi (the 10.1" is about 117), active area
+// roughly 196 x 115 mm.
+static constexpr int16_t PUCK_LCD_WIDTH = 1024;
+static constexpr int16_t PUCK_LCD_HEIGHT = 600;
+
+// MIPI-DSI link, from Elecrow's Arduino example for this board (identical to
+// the 10.1"): 2 lanes, 1000 Mbps, DPI clock 51 MHz, RGB565. Their ESP-IDF
+// example uses 900 Mbps and a vsync front porch of 12 instead; fall back to
+// those if the picture is unstable. TODO(confirm on hardware)
+static constexpr uint8_t PUCK_DSI_LANES = 2;
+static constexpr uint32_t PUCK_DSI_LANE_MBPS = 1000;
+static constexpr uint32_t PUCK_DPI_CLOCK_MHZ = 51;
+
+// EK79007 video timings, in pixels / lines. TODO(confirm on hardware)
+static constexpr uint16_t PUCK_DPI_HSYNC_PULSE = 70;
+static constexpr uint16_t PUCK_DPI_HSYNC_BACK_PORCH = 160;
+static constexpr uint16_t PUCK_DPI_HSYNC_FRONT_PORCH = 160;
+static constexpr uint16_t PUCK_DPI_VSYNC_PULSE = 10;
+static constexpr uint16_t PUCK_DPI_VSYNC_BACK_PORCH = 23;
+static constexpr uint16_t PUCK_DPI_VSYNC_FRONT_PORCH = 21;
+
+static constexpr int8_t PUCK_LCD_RST = 41;
+
+// DSI PHY from the P4's internal LDO channel 3 at 2500 mV (Elecrow's Arduino
+// example does the same; GFX's Arduino_ESP32DSIPanel hardcodes it).
+static constexpr int8_t PUCK_DSI_PHY_LDO_CHAN = 3;
+static constexpr uint16_t PUCK_DSI_PHY_LDO_MV = 2500;
+
+// LDO channel 4 feeds VDDPST_5: the pull-ups of the touch I2C bus, touch reset
+// and LCD reset, and the gates of the I2C level shifters. Elecrow's Arduino
+// example acquires it at 3300 mV. The 10.1" works without doing so (rev 1.3
+// chip). TODO(confirm on hardware): needed on this unit? Certainly try it if
+// the boot I2C scan is empty, especially on a rev 3 chip.
+static constexpr int8_t PUCK_IO_LDO_CHAN = 4;
+static constexpr uint16_t PUCK_IO_LDO_MV = 3300;
+
+// GPIO31 dims the backlight (MT9201 enable, pulled low: dark until driven).
+// GPIO29 gates the backlight supply through a MOSFET the schematic marks as
+// not fitted, with a 0 ohm bypass. Drive it HIGH as on the 10.1"; it is
+// probably a no-op. TODO(confirm on hardware)
+static constexpr int8_t PUCK_BACKLIGHT_POWER = 29;
+static constexpr int8_t PUCK_BACKLIGHT_PWM = 31;
+static constexpr uint32_t PUCK_BACKLIGHT_PWM_HZ = 30000;
+static constexpr uint8_t PUCK_LCD_BRIGHTNESS = 200;  // 0..255, default before settings load
+
+// LVGL partial draw buffer in whole lines. Keep the 10.1" figure: esp-hosted
+// needs a large contiguous block of internal DMA RAM (see the 10.1" header).
+static constexpr uint16_t PUCK_LVGL_BUFFER_LINES = 20;
+
+// ---------------------------------------------------------------- buttons ---
+
+// BOOT key K3: net SPI_BOOT, 0 ohm to GPIO35, 10K pull-up, pressed = LOW.
+// Also the P4's boot strap. TODO(confirm on hardware): reads cleanly after boot.
+static constexpr int8_t PUCK_BUTTON_BOOT = 35;
+
+// No PWR key and no PMIC. The slide switch is a hard power cut.
+static constexpr int8_t PUCK_BUTTON_PWR = -1;
+static constexpr int8_t PUCK_POWER_LATCH = -1;
+static constexpr uint32_t PUCK_PWR_DEBOUNCE_MS = 0;
+
+// ------------------------------------------------------------------ touch ---
+
+static constexpr int8_t PUCK_TOUCH_INT = 42;
+static constexpr int8_t PUCK_TOUCH_RST = 40;
+
+// GT911: 0x5D or 0x14 by INT's level at the end of reset. The 10.1" answered
+// at 0x14. Probe both. TODO(confirm on hardware)
+static constexpr uint8_t PUCK_TOUCH_ADDR_PRIMARY = 0x5D;
+static constexpr uint8_t PUCK_TOUCH_ADDR_ALT = 0x14;
+
+static constexpr uint8_t PUCK_TOUCH_MAX_POINTS = 5;
+
+static constexpr bool PUCK_TOUCH_MIRROR_X = false;  // TODO(confirm on hardware)
+static constexpr bool PUCK_TOUCH_MIRROR_Y = false;  // TODO(confirm on hardware)
+
+// -------------------------------------------------------------------- i2c ---
+
+// One bus for everything: GT911, the I2C socket J13, the wireless header, the
+// STC8 power MCU, and on V2.0 the ES8311, ES7210 and PCF8563.
+static constexpr int8_t PUCK_I2C_SDA = 45;
+static constexpr int8_t PUCK_I2C_SCL = 46;
+static constexpr uint32_t PUCK_I2C_HZ = 400000;
+
+// STC8H1K08 power MCU: battery mV, level %, charge state (Elecrow's factory
+// firmware reads registers from 0x00). Optional. TODO(confirm on hardware)
+static constexpr uint8_t PUCK_POWER_MCU_ADDR = 0x2F;
+
+#if defined(BOARD_CROWPANEL_90_V2)
+static constexpr uint8_t PUCK_CODEC_ES8311_ADDR = 0x18;  // TODO(confirm on hardware)
+static constexpr uint8_t PUCK_ADC_ES7210_ADDR = 0x41;    // unused; TODO(confirm on hardware)
+static constexpr uint8_t PUCK_RTC_PCF8563_ADDR = 0x51;   // UNVERIFIED: datasheet value
+#endif
+
+// ------------------------------------------------------- wifi co-processor ---
+//
+// ESP32-C6-MINI-1 on SDIO slot 1, 4-bit. Same wiring as the 10.1" V1.1/V1.2:
+// data lines reversed from Espressif's default, reset on the C6's EN pin.
+// (A V1.0 board is 1-bit with D0 = 14, D1 = 15 and is not covered here.)
+static constexpr int8_t PUCK_SDIO_CLK = 18;
+static constexpr int8_t PUCK_SDIO_CMD = 19;
+static constexpr int8_t PUCK_SDIO_D0 = 17;
+static constexpr int8_t PUCK_SDIO_D1 = 16;
+static constexpr int8_t PUCK_SDIO_D2 = 15;
+static constexpr int8_t PUCK_SDIO_D3 = 14;
+
+// Net C6_EN: high runs, low resets. Not the core's default GPIO54, which only
+// reaches J7 pin 12 (Elecrow's V1.2 IDF sdkconfig has that mistake too).
+static constexpr int8_t PUCK_SDIO_C6_RESET = 32;
+
+// --------------------------------------------------------- presence sensor ---
+//
+// Optional, as on the 10.1": UART1 socket J2 (HY2.0-4P):
+//   pin 1 RXD1 = GPIO48 (our RX), pin 2 TXD1 = GPIO47 (our TX), pin 3 3V3, pin 4 GND
+// J7 alternative: V1.x has IO2 on pin 9 and IO3 on pin 11; V2.0 has IO2 on
+// pin 11 and IO3 on pin 13 (pin 9 is GND there).
+static constexpr int8_t PUCK_PRESENCE_RX = 48;
+static constexpr int8_t PUCK_PRESENCE_TX = 47;
+static constexpr uint32_t PUCK_PRESENCE_BAUD = 115200;
+static constexpr uint32_t PUCK_PRESENCE_LOST_MS = 10000;
+
+// ----------------------------------------------------------------- speaker ---
+
+static constexpr int8_t PUCK_SPEAKER_BCLK = 22;
+static constexpr int8_t PUCK_SPEAKER_LRCLK = 21;
+static constexpr int8_t PUCK_SPEAKER_DOUT = 23;
+static constexpr int8_t PUCK_SPEAKER_AMP_EN = 30;
+static constexpr bool PUCK_SPEAKER_AMP_ON_LEVEL = false;  // LOW enables; TODO(confirm on hardware)
+static constexpr uint32_t PUCK_SPEAKER_RATE = 16000;
+static constexpr uint32_t PUCK_SPEAKER_HOLD_MS = 3000;
+
+#if defined(BOARD_CROWPANEL_90_V2)
+// V2.0: I2S goes to an ES8311 codec, then an NS4263B analogue amplifier. The
+// codec needs MCLK and an I2C register set-up before it makes a sound.
+static constexpr bool PUCK_SPEAKER_HAS_CODEC = true;
+static constexpr int8_t PUCK_SPEAKER_MCLK = 24;   // TODO(confirm on hardware)
+#else
+// V1.x: 16-bit stereo straight into two NS4168 class-D amplifiers, no MCLK.
+static constexpr bool PUCK_SPEAKER_HAS_CODEC = false;
+static constexpr int8_t PUCK_SPEAKER_MCLK = -1;
+#endif
+
+// ----------------------------------------------------------------- storage ---
+
+// microSD, SDMMC 1-bit only (DATA1..3 are not routed to the P4). Unused at first.
+static constexpr int8_t PUCK_SD_CLK = 43;
+static constexpr int8_t PUCK_SD_CMD = 44;
+static constexpr int8_t PUCK_SD_D0 = 39;
+
+// ----------------------------------------------------------------- serial ---
+
+// UART0 (TX 37, RX 38) through the CH340K on the "UART" USB-C port. Not USB-CDC.
+static constexpr uint32_t PUCK_SERIAL_BAUD = 115200;
+
+// --------------------------------------------------------------------- ui ---
+
+// The short dimension; the bound for any overlay written for a square.
+static constexpr int16_t PUCK_SAFE_SQUARE = 600;
+
+static constexpr uint32_t PUCK_SCREEN_WAKE_S = 30;
