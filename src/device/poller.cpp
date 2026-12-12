@@ -1,0 +1,346 @@
+#include "poller.h"
+
+#include <Arduino.h>
+#include <HTTPClient.h>
+#include <WiFi.h>
+#include <WiFiClientSecure.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/semphr.h>
+#include <freertos/task.h>
+
+#include "board_config.h"
+#include "core/feed_parse.h"
+#include "net.h"
+#include "psram_alloc.h"
+#include "settings.h"
+#include "updater.h"
+
+extern "C" const uint8_t rootca_crt_bundle_start[] asm("_binary_x509_crt_bundle_start");
+extern "C" const uint8_t rootca_crt_bundle_end[] asm("_binary_x509_crt_bundle_end");
+
+namespace {
+
+// Both feeds ask for a client that says what it is and where to find its owner.
+constexpr const char* USER_AGENT =
+    "SkyRadar/" PUCK_FW_VERSION " (ESP32-P4 panel; +https://github.com/markab/SkyRadar)";
+constexpr uint16_t CONNECT_TIMEOUT_MS = 5000;
+constexpr uint16_t TOTAL_TIMEOUT_MS = 12000;
+// A 250 nm circle over busy airspace measured 281 KB. Twice that, in PSRAM.
+constexpr size_t BODY_MAX = 600 * 1024;
+// adsb.fi allows one request a second; never ask faster, whatever woke the task.
+constexpr uint32_t MIN_GAP_MS = 1200;
+// The TLS client lives on this stack.
+constexpr uint32_t TASK_STACK = 16384;
+constexpr UBaseType_t TASK_PRIORITY = 2;
+constexpr BaseType_t TASK_CORE = 0;
+
+SemaphoreHandle_t s_lock = nullptr;
+TaskHandle_t s_task = nullptr;
+char* s_body = nullptr;
+
+// Shared with the UI thread, under s_lock.
+std::vector<AircraftFix> s_fixes;
+bool s_fixes_new = false;
+PollStatus s_status;
+bool s_wake = false;
+struct LookupRequest {
+  bool pending = false;
+  uint32_t hex = 0;
+  char flight[12] = "";
+} s_lookup_request;
+struct LookupAnswer {
+  bool ready = false;
+  uint32_t hex = 0;
+  LookupInfo info;
+} s_lookup_answer;
+
+// Collects a response body into s_body. writeToStream() rather than
+// getString(), so the body goes to PSRAM and a chunked reply is decoded.
+class BodyWriter : public Stream {
+ public:
+  size_t length = 0;
+  bool overflowed = false;
+
+  int available() override { return 0; }
+  int read() override { return -1; }
+  int peek() override { return -1; }
+  size_t write(uint8_t byte) override { return write(&byte, 1); }
+  size_t write(const uint8_t* data, size_t size) override {
+    if (length + size >= BODY_MAX) {
+      overflowed = true;
+      return 0;
+    }
+    memcpy(s_body + length, data, size);
+    length += size;
+    s_body[length] = '\0';
+    return size;
+  }
+};
+
+// GET an https address. Returns the HTTP status, or a negative HTTPClient code
+// when there was no answer. On 200 the body is in s_body, `*length` long.
+int http_get(const char* url, size_t* length) {
+  *length = 0;
+  WiFiClientSecure tls;
+  // Validated against the built-in roots, never setInsecure().
+  tls.setCACertBundle(rootca_crt_bundle_start,
+                      static_cast<size_t>(rootca_crt_bundle_end - rootca_crt_bundle_start));
+  HTTPClient http;
+  http.setConnectTimeout(CONNECT_TIMEOUT_MS);
+  http.setTimeout(TOTAL_TIMEOUT_MS);
+  http.setUserAgent(USER_AGENT);
+  http.setReuse(false);
+  http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
+  if (!http.begin(tls, url)) {
+    return HTTPC_ERROR_CONNECTION_REFUSED;
+  }
+  http.addHeader("Accept", "application/json");
+  int status = http.GET();
+  if (status == HTTP_CODE_OK) {
+    BodyWriter writer;
+    const int written = http.writeToStream(&writer);
+    if (writer.overflowed) {
+      status = HTTPC_ERROR_TOO_LESS_RAM;
+    } else if (written < 0) {
+      status = written;
+    } else {
+      *length = writer.length;
+    }
+  }
+  http.end();
+  return status;
+}
+
+void describe(int status, char* out, size_t size) {
+  if (status > 0) {
+    snprintf(out, size, "HTTP %d", status);
+  } else if (status == HTTPC_ERROR_TOO_LESS_RAM) {
+    snprintf(out, size, "reply too large");
+  } else if (status == HTTPC_ERROR_READ_TIMEOUT) {
+    snprintf(out, size, "timed out");
+  } else {
+    snprintf(out, size, "no answer");
+  }
+}
+
+// One reading of the feed. Returns whether it worked.
+bool poll_once(const Settings& settings, FeedPlan* plan) {
+  const FeedProvider provider = plan->provider(settings, millis());
+  char url[160];
+  feed_url(provider, settings.home_lat, settings.home_lon, feed_radius_nm(settings), url,
+           sizeof(url));
+
+  const uint32_t started = millis();
+  size_t length = 0;
+  const int http = http_get(url, &length);
+  const uint32_t took = millis() - started;
+
+  std::vector<AircraftFix> fixes;
+  FeedParseResult parsed;
+  if (http == HTTP_CODE_OK) {
+    parsed = feed_parse(s_body, length, &fixes);
+  }
+  const bool ok = http == HTTP_CODE_OK && parsed.ok;
+
+  char error[32] = "";
+  if (ok) {
+    plan->succeeded(provider);
+  } else {
+    plan->failed(settings, provider, http > 0 ? http : 0, millis());
+    if (http == HTTP_CODE_OK) {
+      snprintf(error, sizeof(error), "reply not understood");
+    } else {
+      describe(http, error, sizeof(error));
+    }
+    Serial.printf("[feed] %s failed: %s after %lu ms (%lu in a row)\n",
+                  feed_provider_name(provider), error, static_cast<unsigned long>(took),
+                  static_cast<unsigned long>(plan->failures()));
+  }
+
+  xSemaphoreTake(s_lock, portMAX_DELAY);
+  s_status.provider = provider;
+  snprintf(s_status.last_error, sizeof(s_status.last_error), "%s", error);
+  if (ok) {
+    s_fixes.swap(fixes);
+    s_fixes_new = true;
+    s_status.ever_ok = true;
+    s_status.last_ok_ms = millis();
+    s_status.failures = 0;
+    s_status.aircraft = parsed.with_position;
+    s_status.last_bytes = static_cast<uint32_t>(length);
+    s_status.last_took_ms = took;
+  } else {
+    ++s_status.failures;
+  }
+  xSemaphoreGive(s_lock);
+
+  if (ok) {
+    static uint32_t polls = 0;
+    // Every reading at first, then one a minute or so: enough to see it is alive.
+    if (polls < 5 || polls % 12 == 0) {
+      Serial.printf("[feed] %s: %d aircraft, %u B in %lu ms\n", feed_provider_name(provider),
+                    parsed.with_position, static_cast<unsigned>(length),
+                    static_cast<unsigned long>(took));
+    }
+    ++polls;
+  }
+  return ok;
+}
+
+void lookup_once(uint32_t hex, const char* flight) {
+  LookupInfo info;
+  info.state = LookupInfo::kNotFound;
+  char url[120];
+  size_t length = 0;
+  lookup_url_aircraft(hex, flight, url, sizeof(url));
+  int http = http_get(url, &length);
+  if (http == HTTP_CODE_OK) {
+    info = lookup_parse(s_body, length);
+  } else if (http == HTTP_CODE_NOT_FOUND && lookup_url_callsign(flight, url, sizeof(url))) {
+    // The airframe is not in the database; the flight may still be.
+    http = http_get(url, &length);
+    if (http == HTTP_CODE_OK) {
+      info = lookup_parse(s_body, length);
+    }
+  }
+  Serial.printf("[lookup] %06lx %s: %s\n", static_cast<unsigned long>(hex), flight,
+                info.state == LookupInfo::kReady ? "found" : "nothing known");
+
+  xSemaphoreTake(s_lock, portMAX_DELAY);
+  s_lookup_answer.ready = true;
+  s_lookup_answer.hex = hex;
+  s_lookup_answer.info = info;
+  xSemaphoreGive(s_lock);
+}
+
+void poll_task(void*) {
+  FeedPlan plan;
+  uint32_t next_poll_ms = 0;
+  uint32_t last_request_ms = 0;
+  bool polled = false;
+
+  for (;;) {
+    // Woken early by a lookup or by poller_wake(); otherwise a short nap.
+    ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(200));
+
+    // HTTPS needs the network and, for the certificate dates, the clock.
+    const bool online = WiFi.status() == WL_CONNECTED && net_time_synced();
+    const Settings settings = settings_snapshot();
+
+    LookupRequest lookup;
+    bool wake = false;
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    lookup = s_lookup_request;
+    s_lookup_request.pending = false;
+    wake = s_wake;
+    s_wake = false;
+    xSemaphoreGive(s_lock);
+
+    if (lookup.pending) {
+      if (online) {
+        lookup_once(lookup.hex, lookup.flight);
+      } else {
+        xSemaphoreTake(s_lock, portMAX_DELAY);
+        s_lookup_answer.ready = true;
+        s_lookup_answer.hex = lookup.hex;
+        s_lookup_answer.info = LookupInfo();
+        s_lookup_answer.info.state = LookupInfo::kNotFound;
+        xSemaphoreGive(s_lock);
+      }
+    }
+
+    if (wake) {
+      next_poll_ms = millis();
+    }
+    const bool due = !polled || static_cast<int32_t>(millis() - next_poll_ms) >= 0;
+    const bool spaced = !polled || millis() - last_request_ms >= MIN_GAP_MS;
+    if (online && settings.has_home && due && spaced) {
+      polled = true;
+      last_request_ms = millis();
+      poll_once(settings, &plan);
+      next_poll_ms = last_request_ms + plan.wait_ms(settings);
+    }
+
+    // Update checks and installs are this task's too: one TLS session at a time.
+    updater_service();
+  }
+}
+
+}  // namespace
+
+void poller_begin() {
+  s_lock = xSemaphoreCreateMutex();
+  s_body = static_cast<char*>(psram_alloc(BODY_MAX));
+  if (s_body == nullptr) {
+    Serial.println("[feed] no memory for the reply buffer; the radar stays empty");
+    return;
+  }
+  s_body[0] = '\0';
+  xTaskCreatePinnedToCore(poll_task, "sky_poll", TASK_STACK, nullptr, TASK_PRIORITY, &s_task,
+                          TASK_CORE);
+  Serial.printf("[feed] poll task on core %d, %u B reply buffer\n", static_cast<int>(TASK_CORE),
+                static_cast<unsigned>(BODY_MAX));
+}
+
+bool poller_take(std::vector<AircraftFix>* out) {
+  if (s_lock == nullptr) {
+    return false;
+  }
+  xSemaphoreTake(s_lock, portMAX_DELAY);
+  const bool fresh = s_fixes_new;
+  if (fresh) {
+    out->swap(s_fixes);
+    s_fixes.clear();
+    s_fixes_new = false;
+  }
+  xSemaphoreGive(s_lock);
+  return fresh;
+}
+
+PollStatus poller_status() {
+  if (s_lock == nullptr) {
+    return PollStatus();
+  }
+  xSemaphoreTake(s_lock, portMAX_DELAY);
+  const PollStatus copy = s_status;
+  xSemaphoreGive(s_lock);
+  return copy;
+}
+
+void poller_wake() {
+  if (s_task == nullptr) {
+    return;
+  }
+  xSemaphoreTake(s_lock, portMAX_DELAY);
+  s_wake = true;
+  xSemaphoreGive(s_lock);
+  xTaskNotifyGive(s_task);
+}
+
+void poller_request_lookup(uint32_t hex, const char* flight) {
+  if (s_task == nullptr) {
+    return;
+  }
+  xSemaphoreTake(s_lock, portMAX_DELAY);
+  s_lookup_request.pending = true;
+  s_lookup_request.hex = hex;
+  snprintf(s_lookup_request.flight, sizeof(s_lookup_request.flight), "%s",
+           flight != nullptr ? flight : "");
+  xSemaphoreGive(s_lock);
+  xTaskNotifyGive(s_task);
+}
+
+bool poller_take_lookup(uint32_t* hex, LookupInfo* out) {
+  if (s_lock == nullptr) {
+    return false;
+  }
+  xSemaphoreTake(s_lock, portMAX_DELAY);
+  const bool ready = s_lookup_answer.ready;
+  if (ready) {
+    *hex = s_lookup_answer.hex;
+    *out = s_lookup_answer.info;
+    s_lookup_answer.ready = false;
+  }
+  xSemaphoreGive(s_lock);
+  return ready;
+}

@@ -636,7 +636,7 @@ void refresh_chrome() {
   }
 
   if (s_clock_h >= 0 && s_mode == Mode::List) {
-    char clock[8];
+    char clock[16];
     snprintf(clock, sizeof clock, "%02d:%02d", s_clock_h, s_clock_m);
     set_text(s_clock, clock);
   } else {
@@ -756,7 +756,8 @@ void build(lv_obj_t* screen) {
   lv_obj_set_size(s_t_switch, 64, 34);
   lv_obj_set_pos(s_t_switch, kPanelW - 24 - 64, 410);
   lv_obj_set_style_bg_color(s_t_switch, theme::colour(theme::kControl), LV_PART_MAIN);
-  lv_obj_set_style_bg_color(s_t_switch, theme::colour(theme::kAccent), LV_PART_INDICATOR | LV_STATE_CHECKED);
+  lv_obj_set_style_bg_color(s_t_switch, theme::colour(theme::kAccent),
+                            static_cast<lv_style_selector_t>(LV_PART_INDICATOR) | LV_STATE_CHECKED);
   lv_obj_set_style_bg_color(s_t_switch, theme::colour(theme::kText), LV_PART_KNOB);
   lv_obj_add_state(s_t_switch, LV_STATE_CHECKED);
   lv_obj_set_ext_click_area(s_t_switch, 12);

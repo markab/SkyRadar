@@ -12,15 +12,9 @@
 
 #include "core/aircraft.h"
 #include "core/alert_engine.h"
+#include "core/lookup.h"
 #include "core/settings_model.h"
 
-struct LookupInfo {
-  enum State : uint8_t { kNone, kLoading, kReady, kNotFound } state = kNone;
-  char operator_name[40] = "";
-  char type_name[44] = "";
-  char from_code[5] = "", from_name[28] = "";
-  char to_code[5] = "", to_name[28] = "";
-};
 
 struct FeedStatus {
   const char* source = "";     // "adsb.fi"

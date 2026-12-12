@@ -10,6 +10,8 @@
 #include "core/aircraft.h"
 #include "core/alert_engine.h"
 #include "core/feed_parse.h"
+#include "core/feed_plan.h"
+#include "core/lookup.h"
 #include "core/format.h"
 #include "core/geo.h"
 #include "core/mock_traffic.h"
@@ -27,6 +29,7 @@ bool close_to(double a, double b, double tolerance) { return fabs(a - b) <= tole
 bool read_file(const char* path, std::string* out) {
   FILE* f = fopen(path, "rb");
   if (!f) return false;
+  out->clear();
   char buf[65536];
   size_t n;
   while ((n = fread(buf, 1, sizeof buf, f)) > 0) out->append(buf, n);
@@ -85,6 +88,74 @@ void test_parser() {
       if (f.lat < 50 || f.lat > 53 || f.lon < -2.5 || f.lon > 2) sane = false;
     check(sane, "recorded positions are round London");
   }
+}
+
+void test_lookup() {
+  char url[120];
+  lookup_url_aircraft(0x400A17, "BAW117 ", url, sizeof url);
+  check(!strcmp(url, "https://api.adsbdb.com/v0/aircraft/400a17?callsign=BAW117"), "lookup address with a callsign");
+  lookup_url_aircraft(0x43C6F1, "", url, sizeof url);
+  check(!strcmp(url, "https://api.adsbdb.com/v0/aircraft/43c6f1"), "lookup address without one");
+  check(!lookup_url_callsign("", url, sizeof url), "no callsign, no callsign lookup");
+
+  const char* unknown = "{\"response\":\"unknown aircraft\"}";
+  check(lookup_parse(unknown, strlen(unknown)).state == LookupInfo::kNotFound, "unknown aircraft is not found");
+  check(lookup_parse("<html>", 6).state == LookupInfo::kNotFound, "a lookup that is not JSON is not found");
+
+  std::string file;
+  if (read_file("test/fixtures/adsbdb_aircraft_route.json", &file)) {
+    const LookupInfo info = lookup_parse(file.data(), file.size());
+    check(info.state == LookupInfo::kReady && !strcmp(info.operator_name, "British Airways"), "route lookup names the airline");
+    check(!strcmp(info.from_code, "LHR") && !strcmp(info.from_name, "London"), "route lookup: origin");
+    check(!strcmp(info.to_code, "JFK") && !strcmp(info.to_name, "New York"), "route lookup: destination");
+    check(strstr(info.type_name, "Lindstrand") == info.type_name, "route lookup: maker and type");
+  } else printf("skip  adsbdb_aircraft_route.json (not found)\n");
+  if (read_file("test/fixtures/adsbdb_callsign.json", &file)) {
+    const LookupInfo info = lookup_parse(file.data(), file.size());
+    check(info.state == LookupInfo::kReady && !strcmp(info.operator_name, "easyJet") && info.from_code[0] && info.type_name[0] == 0,
+          "callsign lookup gives the route alone");
+  } else printf("skip  adsbdb_callsign.json (not found)\n");
+}
+
+void test_feed_plan() {
+  Settings st;
+  st.range_nm = 50; st.al_mil = true; st.al_mil_nm = 25;
+  check(feed_radius_nm(st) == 62, "radius: the range and a margin");
+  st.range_nm = 10;
+  check(feed_radius_nm(st) == 32, "radius: the alert range when it is wider");
+  st.al_mil = false;
+  check(feed_radius_nm(st) == 14, "radius: alert off, the range alone");
+  st.range_nm = 250;
+  check(feed_radius_nm(st) == 250, "radius: never more than 250 nm");
+
+  char url[160];
+  feed_url(FeedProvider::AdsbFi, 51.28, -0.78, 62, url, sizeof url);
+  check(!strcmp(url, "https://opendata.adsb.fi/api/v3/lat/51.2800/lon/-0.7800/dist/62"), "adsb.fi address");
+  feed_url(FeedProvider::AdsbLol, 51.28, -0.78, 62, url, sizeof url);
+  check(!strcmp(url, "https://api.adsb.lol/v2/point/51.2800/-0.7800/62"), "adsb.lol address");
+
+  st = Settings();
+  FeedPlan plan;
+  check(plan.provider(st, 0) == FeedProvider::AdsbFi && plan.wait_ms(st) == 5000, "automatic starts on adsb.fi at the set interval");
+  plan.failed(st, FeedProvider::AdsbFi, 0, 1000);
+  check(plan.wait_ms(st) == 10000 && plan.provider(st, 1000) == FeedProvider::AdsbFi, "one failure doubles the wait");
+  plan.failed(st, FeedProvider::AdsbFi, 0, 2000);
+  plan.failed(st, FeedProvider::AdsbFi, 503, 3000);
+  check(plan.provider(st, 3000) == FeedProvider::AdsbLol && plan.wait_ms(st) == 5000, "three failures move to adsb.lol");
+  plan.succeeded(FeedProvider::AdsbLol);
+  check(plan.provider(st, 3000 + 4 * 60000) == FeedProvider::AdsbLol, "stays on adsb.lol for five minutes");
+  check(plan.provider(st, 3000 + 5 * 60000) == FeedProvider::AdsbFi, "then tries adsb.fi again");
+  plan.succeeded(FeedProvider::AdsbFi);
+  check(plan.provider(st, 3000 + 6 * 60000) == FeedProvider::AdsbFi, "and stays when it answers");
+  plan.failed(st, FeedProvider::AdsbFi, 429, 0);
+  check(plan.wait_ms(st) == 60000, "a 429 waits a minute");
+  st.feed = FeedChoice::AdsbLol;
+  check(plan.provider(st, 0) == FeedProvider::AdsbLol, "a chosen feed is the one asked");
+  st.feed = FeedChoice::AdsbFi;
+  FeedPlan fixed;
+  for (int i = 0; i < 10; ++i) fixed.failed(st, FeedProvider::AdsbFi, 0, i);
+  check(fixed.provider(st, 100) == FeedProvider::AdsbFi, "a chosen feed never falls back");
+  check(fixed.wait_ms(st) == 60000, "the wait stops growing at a minute");
 }
 
 void test_store() {
@@ -208,6 +279,8 @@ void test_format() {
 int selftest_run() {
   test_geo();
   test_parser();
+  test_lookup();
+  test_feed_plan();
   test_store();
   test_alerts();
   test_format();

@@ -24,6 +24,7 @@
 #include "core/aircraft.h"
 #include "core/alert_engine.h"
 #include "core/feed_parse.h"
+#include "core/feed_plan.h"
 #include "core/mock_traffic.h"
 #include "core/settings_model.h"
 #include "sim/selftest.h"
@@ -42,7 +43,24 @@ bool s_live = false;
 uint32_t s_clock_ms = 1000;       // the app's clock; --shot drives it by hand
 uint32_t s_last_ok_ms = 0;
 
+bool http_get(const char* url, std::string* body, long* status);
+
 void host_lookup(uint32_t hex, const char* flight) {
+  if (s_live) {
+    // The real thing, as the panel asks it: the airframe, then the callsign alone.
+    LookupInfo info;
+    info.state = LookupInfo::kNotFound;
+    char url[120];
+    std::string body;
+    long status = 0;
+    lookup_url_aircraft(hex, flight, url, sizeof url);
+    if (http_get(url, &body, &status) && status == 200) info = lookup_parse(body.data(), body.size());
+    else if (status == 404 && lookup_url_callsign(flight, url, sizeof url) && http_get(url, &body, &status) && status == 200)
+      info = lookup_parse(body.data(), body.size());
+    printf("[sim] lookup %06x %s: %s\n", hex, flight, info.state == LookupInfo::kReady ? "found" : "nothing known");
+    app_ui_set_lookup(hex, info);
+    return;
+  }
   LookupInfo info;
   if (const MockLookup* found = mock_lookup(flight)) {
     info.state = LookupInfo::kReady;
@@ -227,26 +245,33 @@ size_t curl_write(char* data, size_t size, size_t count, void* user) {
   return size * count;
 }
 
-bool fetch_live(std::vector<AircraftFix>* fixes) {
-  char url[200];
-  const int radius = static_cast<int>(s_settings.range_nm * 1.2 + 2);
-  snprintf(url, sizeof url, "https://opendata.adsb.fi/api/v3/lat/%.4f/lon/%.4f/dist/%d",
-           s_settings.home_lat, s_settings.home_lon, radius > 250 ? 250 : radius);
-  std::string body;
+// GET an address. True when there was an answer of any kind; `*status` is its code.
+bool http_get(const char* url, std::string* body, long* status) {
+  body->clear();
+  *status = 0;
   CURL* curl = curl_easy_init();
   if (!curl) return false;
   curl_easy_setopt(curl, CURLOPT_URL, url);
   curl_easy_setopt(curl, CURLOPT_USERAGENT, "SkyRadar-sim/" PUCK_FW_VERSION " (+https://github.com/markab/SkyRadar)");
   curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, curl_write);
-  curl_easy_setopt(curl, CURLOPT_WRITEDATA, &body);
+  curl_easy_setopt(curl, CURLOPT_WRITEDATA, body);
   curl_easy_setopt(curl, CURLOPT_TIMEOUT, 10L);
   curl_easy_setopt(curl, CURLOPT_ACCEPT_ENCODING, "");
   const CURLcode code = curl_easy_perform(curl);
-  long status = 0;
-  curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);
+  curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, status);
   curl_easy_cleanup(curl);
-  if (code != CURLE_OK || status != 200) {
-    printf("[sim] feed failed: %s, HTTP %ld\n", curl_easy_strerror(code), status);
+  if (code != CURLE_OK) printf("[sim] %s: %s\n", url, curl_easy_strerror(code));
+  return code == CURLE_OK;
+}
+
+bool fetch_live(std::vector<AircraftFix>* fixes) {
+  char url[200];
+  feed_url(FeedProvider::AdsbFi, s_settings.home_lat, s_settings.home_lon, feed_radius_nm(s_settings), url,
+           sizeof url);
+  std::string body;
+  long status = 0;
+  if (!http_get(url, &body, &status) || status != 200) {
+    printf("[sim] feed failed: HTTP %ld\n", status);
     return false;
   }
   const FeedParseResult result = feed_parse(body.data(), body.size(), fixes);
@@ -389,6 +414,21 @@ int main(int argc, char** argv) {
   app_ui_begin(lv_scr_act(), &s_store, &s_settings, &s_alerts, &kHost);
   sheet_begin(true);
 
+  if (shot_dir && s_live) {
+    // One real reading and one real lookup, as pictures: the nearest aircraft
+    // with a callsign is opened.
+    poll(0);
+    shot(shot_dir, "live_main");
+    for (const Aircraft& ac : s_store.all()) {
+      if (ac.flight[0] != '\0' && !ac.on_ground) {
+        app_ui_select(ac.hex);
+        break;
+      }
+    }
+    shot(shot_dir, "live_detail");
+    sim_backend_end();
+    return 0;
+  }
   if (shot_dir) {
     const int code = shots(shot_dir);
     sim_backend_end();

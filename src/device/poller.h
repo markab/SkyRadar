@@ -1,0 +1,43 @@
+// The network task: reads the aircraft feed every few seconds and answers
+// route lookups, on core 0, so the screen never waits for the internet.
+//
+// The UI thread asks with the take calls below; nothing here touches LVGL.
+
+#pragma once
+
+#include <stdint.h>
+
+#include <vector>
+
+#include "core/aircraft.h"
+#include "core/feed_plan.h"
+#include "core/lookup.h"
+
+struct PollStatus {
+  bool ever_ok = false;
+  uint32_t last_ok_ms = 0;          // millis() at the last good reading
+  uint32_t failures = 0;            // in a row
+  FeedProvider provider = FeedProvider::AdsbFi;  // the feed last asked
+  char last_error[32] = "";         // why the last reading failed; "" after a good one
+  int aircraft = 0;                 // in the last good reading
+  uint32_t last_bytes = 0;          // its size
+  uint32_t last_took_ms = 0;        // and how long it took
+};
+
+void poller_begin();
+
+// The aircraft of a reading the caller has not had yet. False when there is
+// nothing new since the last call.
+bool poller_take(std::vector<AircraftFix>* out);
+
+PollStatus poller_status();
+
+// Read again now rather than at the next interval: the home or range changed.
+void poller_wake();
+
+// Ask who flies an aircraft and where it is going. One at a time: a second
+// request replaces one not yet started.
+void poller_request_lookup(uint32_t hex, const char* flight);
+
+// The answer to a lookup, once. False when none has arrived since the last call.
+bool poller_take_lookup(uint32_t* hex, LookupInfo* out);
