@@ -6,7 +6,8 @@
 //   skyradar-sim --shot DIR           write a BMP of each main-screen state, then exit
 //   skyradar-sim --selftest           run the logic checks, no window
 //
-// Keys: + and - change the range, L list, Esc quits. The mouse is the finger.
+// Keys: + and - change the range, L list, S settings, Esc quits. The mouse is
+// the finger, and the keyboard types into the sheet when it asks for text.
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -28,6 +29,8 @@
 #include "sim/selftest.h"
 #include "sim/sim_backend.h"
 #include "ui/app_ui.h"
+#include "ui_panel/settings_sheet.h"
+#include "ui_panel/sheet_bridge.h"
 
 namespace {
 
@@ -54,11 +57,170 @@ void host_lookup(uint32_t hex, const char* flight) {
   }
   app_ui_set_lookup(hex, info);
 }
-void host_settings_changed() { s_alerts.reseed(); }
-void host_open_settings() { printf("[sim] settings sheet requested (not built yet)\n"); }
+// The radar's own controls (the range buttons) changed a setting.
+void host_settings_changed() {
+  s_alerts.reseed();
+  sheet_bridge_push();
+}
+void host_open_settings() { settings_sheet_open(settings_sheet_page(), true); }
 void host_play_cue(uint8_t cue) { printf("[sim] sound cue 0x%02X\n", cue); }
 void host_wake() { printf("[sim] wake the screen\n"); }
 const AppHost kHost = {host_lookup, host_settings_changed, host_open_settings, host_play_cue, host_wake};
+
+// ------------------------------------------------------- the settings sheet ---
+// The sheet is the panel's own. Here its device half is invented: a WiFi
+// network that is always there, a scan that finds four, a join that works.
+
+SheetWifi s_wifi;
+uint32_t s_scan_done_ms = 0;
+uint32_t s_join_done_ms = 0;
+char s_joining[33] = {};
+uint32_t s_failures = 0;
+
+void sheet_settings_changed() {
+  s_store.set_home({s_settings.home_lat, s_settings.home_lon});
+  s_alerts.reseed();
+  app_ui_settings_changed();
+}
+
+void sheet_start_scan() {
+  SheetScan scan;
+  scan.running = true;
+  settings_sheet_set_scan(scan);
+  s_scan_done_ms = lv_tick_get() + 1200;
+}
+
+void sheet_join(const char* ssid, const char* /*password*/) {
+  snprintf(s_joining, sizeof s_joining, "%s", ssid);
+  s_join_done_ms = lv_tick_get() + 1500;
+}
+
+void sheet_forget(const char* ssid) {
+  for (int i = 0; i < s_wifi.saved_count; ++i) {
+    if (!strcmp(s_wifi.saved[i].ssid, ssid)) {
+      for (int j = i; j + 1 < s_wifi.saved_count; ++j) s_wifi.saved[j] = s_wifi.saved[j + 1];
+      --s_wifi.saved_count;
+      break;
+    }
+  }
+  if (!strcmp(s_wifi.ssid, ssid)) s_wifi.connected = false;
+  settings_sheet_set_wifi(s_wifi);
+}
+
+bool sheet_set_name(const char* name, char* error, size_t error_size) {
+  if (strlen(name) < 2 || strlen(name) >= sizeof s_settings.hostname) {
+    snprintf(error, error_size, "Between 2 and 31 letters, digits or dashes");
+    return false;
+  }
+  snprintf(s_settings.hostname, sizeof s_settings.hostname, "%s", name);
+  return true;
+}
+
+void push_device() {
+  SheetDevice device;
+  snprintf(device.firmware, sizeof device.firmware, "%s", PUCK_FW_VERSION);
+  snprintf(device.host, sizeof device.host, "%s", s_settings.hostname);
+  snprintf(device.ip, sizeof device.ip, "%s", s_wifi.connected ? "192.168.1.84" : "");
+  snprintf(device.mac, sizeof device.mac, "30:ED:A0:12:34:56");
+  device.uptime_s = s_clock_ms / 1000;
+  device.internal_free = 212 * 1024;
+  device.internal_largest = 96 * 1024;
+  device.psram_free = 27u * 1024 * 1024;
+  device.psram_total = 32u * 1024 * 1024;
+  device.rssi = s_wifi.rssi;
+  device.wifi_connected = s_wifi.connected;
+  device.ever_read = s_last_ok_ms != 0;
+  device.last_read_age_s = (s_clock_ms - s_last_ok_ms) / 1000;
+  device.failures_in_a_row = s_failures;
+  snprintf(device.feed_name, sizeof device.feed_name, "adsb.fi");
+  device.auto_check = s_settings.updates_auto;
+  settings_sheet_set_device(device);
+}
+
+void sheet_begin(bool with_wifi) {
+  SheetActions actions;
+  SheetBridgeHost bridge;
+  bridge.settings_changed = sheet_settings_changed;
+  bridge.preview_brightness = [](uint8_t level) { printf("[sim] backlight %u\n", level); };
+  bridge.play_cue = host_play_cue;
+  sheet_bridge_begin(&s_settings, bridge, &actions);
+  actions.start_scan = sheet_start_scan;
+  actions.join_network = sheet_join;
+  actions.forget_network = sheet_forget;
+  actions.set_device_name = sheet_set_name;
+  actions.set_auto_check = [](bool on) { s_settings.updates_auto = on; };
+  actions.check_update = [] { printf("[sim] check for an update\n"); };
+  actions.install_update = [] { printf("[sim] install the update\n"); };
+  actions.restart = [] { printf("[sim] restart\n"); };
+  settings_sheet_create(lv_scr_act(), actions);
+  sheet_bridge_push();
+
+  if (with_wifi) {
+    s_wifi.connected = true;
+    snprintf(s_wifi.ssid, sizeof s_wifi.ssid, "Home WiFi");
+    s_wifi.rssi = -58;
+    s_wifi.channel = 6;
+    snprintf(s_wifi.ip, sizeof s_wifi.ip, "192.168.1.84");
+    s_wifi.saved_count = 1;
+    snprintf(s_wifi.saved[0].ssid, sizeof s_wifi.saved[0].ssid, "Home WiFi");
+    s_wifi.saved[0].rssi = -58;
+    s_wifi.saved[0].in_range = true;
+  }
+  settings_sheet_set_wifi(s_wifi);
+  SheetPresence presence;
+  presence.connected = true;
+  presence.present = true;
+  presence.has_distance = true;
+  presence.distance_cm = 140;
+  settings_sheet_set_presence(presence);
+  SheetCrash crash;
+  crash.restart = SheetRestart::PowerOn;
+  settings_sheet_set_crash(crash);
+  push_device();
+}
+
+// The invented scan and join finishing, and the Device page's figures.
+void sheet_tick() {
+  const uint32_t now = lv_tick_get();
+  if (s_scan_done_ms != 0 && now >= s_scan_done_ms) {
+    s_scan_done_ms = 0;
+    SheetScan scan;
+    const char* names[] = {"Home WiFi", "Home WiFi Guest", "BT-Hub-7TQ2", "Coffee Shop"};
+    const int8_t rssi[] = {-52, -61, -74, -83};
+    scan.count = 4;
+    for (int i = 0; i < 4; ++i) {
+      snprintf(scan.results[i].ssid, sizeof scan.results[i].ssid, "%s", names[i]);
+      scan.results[i].rssi = rssi[i];
+      scan.results[i].secure = i != 3;
+    }
+    settings_sheet_set_scan(scan);
+  }
+  if (s_join_done_ms != 0 && now >= s_join_done_ms) {
+    s_join_done_ms = 0;
+    s_wifi.connected = true;
+    snprintf(s_wifi.ssid, sizeof s_wifi.ssid, "%s", s_joining);
+    s_wifi.rssi = -55;
+    s_wifi.channel = 6;
+    snprintf(s_wifi.ip, sizeof s_wifi.ip, "192.168.1.84");
+    bool saved = false;
+    for (int i = 0; i < s_wifi.saved_count; ++i) saved |= !strcmp(s_wifi.saved[i].ssid, s_joining);
+    if (!saved && s_wifi.saved_count < SHEET_MAX_NETWORKS) {
+      SheetNetwork& slot = s_wifi.saved[s_wifi.saved_count++];
+      snprintf(slot.ssid, sizeof slot.ssid, "%s", s_joining);
+      slot.rssi = -55;
+      slot.in_range = true;
+    }
+    settings_sheet_set_wifi(s_wifi);
+    SheetJoinStatus join;
+    join.state = SheetJoin::Joined;
+    settings_sheet_set_join(join);
+  }
+  static uint32_t last_device = 0;
+  if (now - last_device >= 1000) {
+    last_device = now;
+    push_device();
+  }
+}
 
 size_t curl_write(char* data, size_t size, size_t count, void* user) {
   static_cast<std::string*>(user)->append(data, size * count);
@@ -111,6 +273,7 @@ void poll(double scenario_s) {
 void settle(int frames) {
   for (int i = 0; i < frames; ++i) {
     sim_backend_pump();
+    sheet_tick();
     app_ui_tick(s_clock_ms);
     lv_timer_handler();
     sim_backend_delay(5);
@@ -162,12 +325,40 @@ int shots(const char* dir) {
   s_settings.range_nm = 10;
   app_ui_settings_changed();
   shot(dir, "main_10nm");
+  s_settings.range_nm = 50;
+  app_ui_settings_changed();
+  sheet_bridge_push();
+
+  // The settings sheet, a page at a time, then the screens that lie over it.
+  static const char* const PAGES[] = {"display", "sound", "radar", "alerts", "wifi", "data", "device"};
+  for (int i = 0; i < static_cast<int>(SheetPage::Count); ++i) {
+    settings_sheet_open(static_cast<SheetPage>(i), false);
+    char name[40];
+    snprintf(name, sizeof name, "settings_%s", PAGES[i]);
+    shot(dir, name);
+  }
+  settings_sheet_open(SheetPage::Data, false);
+  settings_sheet_show_keypad(true);
+  shot(dir, "settings_keypad");
+  settings_sheet_show_keypad(false);
+  settings_sheet_show_picker();
+  sim_backend_delay(1300);
+  shot(dir, "settings_wifi_picker");
+  settings_sheet_show_password("Home WiFi Guest", true);
+  settings_sheet_type_password("correct horse");
+  shot(dir, "settings_wifi_password");
+  settings_sheet_close(false);
+  settings_sheet_open(SheetPage::Device, false);
+  settings_sheet_show_entry(SheetEntry::DeviceName);
+  shot(dir, "settings_device_name");
+  settings_sheet_close(false);
   return 0;
 }
 
 }  // namespace
 
 int main(int argc, char** argv) {
+  setvbuf(stdout, nullptr, _IOLBF, 0);
   const char* shot_dir = nullptr;
   // A sample home in southern England, used when none is given.
   s_settings.has_home = true;
@@ -196,6 +387,7 @@ int main(int argc, char** argv) {
   curl_global_init(CURL_GLOBAL_DEFAULT);
   s_store.set_home({s_settings.home_lat, s_settings.home_lon});
   app_ui_begin(lv_scr_act(), &s_store, &s_settings, &s_alerts, &kHost);
+  sheet_begin(true);
 
   if (shot_dir) {
     const int code = shots(shot_dir);
@@ -218,8 +410,16 @@ int main(int argc, char** argv) {
     const struct tm* local = localtime(&now);
     app_ui_set_clock(local->tm_hour, local->tm_min);
 
-    switch (sim_backend_take_key()) {
+    const int key = sim_backend_take_key();
+    // While something is being typed on the sheet, the keyboard types into it.
+    if (key != 0 && settings_sheet_typing()) {
+      settings_sheet_type_key(key);
+    } else switch (key) {
       case 'l': app_ui_show_list(); break;
+      case 's':
+        if (settings_sheet_is_open()) settings_sheet_close(true);
+        else settings_sheet_open(settings_sheet_page(), true);
+        break;
       case '=': case '+':
         for (int i = 0; i + 1 < kRangeStepCount; ++i)
           if (kRangeSteps[i] == s_settings.range_nm) { s_settings.range_nm = kRangeSteps[i + 1]; break; }
@@ -232,6 +432,7 @@ int main(int argc, char** argv) {
         break;
       default: break;
     }
+    sheet_tick();
     app_ui_tick(s_clock_ms);
     lv_timer_handler();
     sim_backend_delay(5);
