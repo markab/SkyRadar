@@ -1,3 +1,12 @@
 node_modules/
 .pio/
 .DS_Store
+.deps/
+build/
+*.bin
+*.elf
+*.map
+dist/
+.vscode/
+.idea/
+*.swp

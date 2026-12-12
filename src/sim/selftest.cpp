@@ -1,0 +1,216 @@
+#include "selftest.h"
+
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+
+#include <string>
+#include <vector>
+
+#include "core/aircraft.h"
+#include "core/alert_engine.h"
+#include "core/feed_parse.h"
+#include "core/format.h"
+#include "core/geo.h"
+#include "core/mock_traffic.h"
+
+namespace {
+
+int s_failed = 0, s_checks = 0;
+
+void check(bool ok, const char* what) {
+  ++s_checks;
+  if (!ok) { ++s_failed; printf("FAIL  %s\n", what); }
+}
+bool close_to(double a, double b, double tolerance) { return fabs(a - b) <= tolerance; }
+
+bool read_file(const char* path, std::string* out) {
+  FILE* f = fopen(path, "rb");
+  if (!f) return false;
+  char buf[65536];
+  size_t n;
+  while ((n = fread(buf, 1, sizeof buf, f)) > 0) out->append(buf, n);
+  fclose(f);
+  return true;
+}
+
+void test_geo() {
+  const geo::LatLon heathrow{51.4700, -0.4543}, gatwick{51.1537, -0.1821};
+  check(close_to(geo::distance_nm(heathrow, gatwick), 21.6, 0.3), "LHR to LGW is about 21.6 nm");
+  check(close_to(geo::bearing_deg(heathrow, gatwick), 151.7, 1.0), "LHR to LGW bears about 152");
+  const geo::LatLon there = geo::destination(heathrow, 90, 60);
+  check(close_to(geo::distance_nm(heathrow, there), 60, 0.01), "destination() goes the distance asked");
+  check(close_to(geo::bearing_deg(heathrow, there), 90, 0.7), "destination() goes the way asked");
+  geo::Projection p{heathrow, 4.0, 300, 314};
+  double x, y;
+  p.to_xy(geo::destination(heathrow, 0, 10), &x, &y);
+  check(close_to(x, 300, 0.01) && close_to(y, 274, 0.01), "10 nm north projects 40 px up");
+  check(!strcmp(geo::compass8(318), "NW") && !strcmp(geo::compass8(359), "N"), "compass points");
+}
+
+void test_parser() {
+  const char* body =
+      "{\"now\":1765500000123,\"total\":4,\"ac\":["
+      "{\"hex\":\"400a17\",\"flight\":\"BAW117  \",\"r\":\"G-VIIX\",\"t\":\"B772\",\"alt_baro\":11200,"
+      "\"gs\":312.4,\"track\":275.1,\"baro_rate\":2112,\"squawk\":\"2241\",\"lat\":51.5,\"lon\":-0.9,\"seen_pos\":0.4},"
+      "{\"hex\":\"4cac55\",\"flight\":\"EZY804  \",\"alt_baro\":\"ground\",\"gs\":0,\"lat\":51.15,\"lon\":-0.18},"
+      "{\"hex\":\"~43c6f1\",\"flight\":\"RRR4521 \",\"t\":\"A400\",\"alt_baro\":9000,\"dbFlags\":1,\"squawk\":\"7700\","
+      "\"true_heading\":135,\"lat\":51.7,\"lon\":-1.3},"
+      "{\"hex\":\"abc123\",\"flight\":\"NOPOS   \",\"alt_baro\":30000}"
+      "]}";
+  std::vector<AircraftFix> out;
+  const FeedParseResult r = feed_parse(body, strlen(body), &out);
+  check(r.ok && r.total == 4 && r.with_position == 3 && out.size() == 3, "parser keeps entries with a position");
+  check(close_to(r.now_s, 1765500000.123, 0.01), "parser reads now in milliseconds");
+  if (out.size() == 3) {
+    check(out[0].hex == 0x400A17 && !strcmp(out[0].flight, "BAW117") && !strcmp(out[0].reg, "G-VIIX"), "callsign trimmed");
+    check(out[0].alt_ft == 11200 && out[0].squawk == 2241 && close_to(out[0].vs, 2112, 1), "numbers read");
+    check(out[1].on_ground && out[1].alt_ft == 0, "alt_baro \"ground\"");
+    check(out[2].military && out[2].hex == 0x43C6F1 && out[2].squawk == 7700, "military flag, ~hex, squawk");
+    check(close_to(out[2].track, 135, 0.01), "true_heading stands in for track");
+  }
+  out.clear();
+  check(!feed_parse("{\"msg\":\"rate limited\"}", 22, &out).ok, "a reply with no aircraft array is not ok");
+  check(!feed_parse("<html>", 6, &out).ok, "a body that is not JSON is not ok");
+
+  // Recorded replies, when the test is run from the repository root.
+  for (const char* path : {"test/fixtures/live_fi_50.json", "test/fixtures/live_lol_50.json"}) {
+    std::string file;
+    if (!read_file(path, &file)) { printf("skip  %s (not found)\n", path); continue; }
+    out.clear();
+    const FeedParseResult live = feed_parse(file.data(), file.size(), &out);
+    check(live.ok && live.with_position > 20, path);
+    bool sane = true;
+    for (const AircraftFix& f : out)
+      if (f.lat < 50 || f.lat > 53 || f.lon < -2.5 || f.lon > 2) sane = false;
+    check(sane, "recorded positions are round London");
+  }
+}
+
+void test_store() {
+  AircraftStore store;
+  const geo::LatLon home{51.28, -0.78};
+  store.set_home(home);
+  std::vector<AircraftFix> fixes;
+  mock_traffic(home, 0, {}, &fixes);
+  store.apply(fixes, 1000);
+  check(store.all().size() == fixes.size(), "store keeps every aircraft");
+  bool sorted = true;
+  for (size_t i = 1; i < store.all().size(); ++i)
+    if (store.all()[i - 1].dist_nm > store.all()[i].dist_nm) sorted = false;
+  check(sorted, "store is sorted by distance");
+  store.set_focus(0x400A17);
+  for (int t = 2; t <= 20; t += 2) {
+    fixes.clear();
+    mock_traffic(home, t, {}, &fixes);
+    store.apply(fixes, 1000 + t * 1000);
+  }
+  const Aircraft* baw = store.find(0x400A17);
+  check(baw && baw->trail_len == 11, "tail grows one point a poll");
+  check(store.focus_track().size() == 11, "focus track follows");
+  if (baw) {
+    const geo::LatLon later = baw->position_at(21000 + 10000);
+    check(close_to(geo::distance_nm({baw->lat, baw->lon}, later), baw->gs * 10.3 / 3600.0, 0.05), "dead reckoning");
+  }
+  fixes.clear();
+  store.apply(fixes, 21000 + 61000);
+  check(store.all().empty(), "aircraft expire after a minute unseen");
+}
+
+void test_alerts() {
+  Settings st;
+  st.al_mil_nm = 25;
+  AlertEngine engine;
+  auto make = [](uint32_t hex, float dist, bool mil, uint16_t squawk) {
+    Aircraft ac;
+    ac.hex = hex;
+    ac.dist_nm = dist;
+    ac.military = mil;
+    ac.squawk = squawk;
+    return ac;
+  };
+  std::vector<Aircraft> list = {make(1, 10, true, 1234), make(2, 5, false, 2000)};
+  AlertEvent e = engine.evaluate(list, st, 1000);
+  check(e.kind == AlertKind::Military && !e.sound, "first poll is a silent seed");
+  check(engine.active_hex() == 1, "seeded aircraft is still shown as active");
+
+  list = {make(1, 10, true, 1234), make(3, 30, true, 1234)};
+  e = engine.evaluate(list, st, 3000);
+  check(e.kind == AlertKind::None, "outside the distance: no alert");
+  list[1].dist_nm = 24.5f;
+  e = engine.evaluate(list, st, 5000);
+  check(e.kind == AlertKind::Military && e.hex == 3 && e.sound, "crossing the distance alerts with sound");
+  e = engine.evaluate(list, st, 7000);
+  check(e.kind == AlertKind::None, "once per aircraft");
+  list[1].dist_nm = 26.5f;
+  engine.evaluate(list, st, 9000);
+  list[1].dist_nm = 24.9f;
+  e = engine.evaluate(list, st, 11000);
+  check(e.kind == AlertKind::None, "hysteresis: 26.5 nm is not yet outside 25");
+  list[1].dist_nm = 28.0f;
+  engine.evaluate(list, st, 13000);
+  list[1].dist_nm = 24.0f;
+  e = engine.evaluate(list, st, 15000);
+  check(e.kind == AlertKind::Military && e.hex == 3, "left and came back: alerts again");
+
+  st.al_repeat_min = 5;
+  e = engine.evaluate(list, st, 15000 + 4 * 60000);
+  check(e.kind == AlertKind::None, "repeat: not before the interval");
+  e = engine.evaluate(list, st, 15000 + 5 * 60000 + 1000);
+  check(e.kind == AlertKind::Military, "repeat: after the interval");
+  st.al_repeat_min = 0;
+
+  list.push_back(make(4, 80, false, 7700));
+  e = engine.evaluate(list, st, 400000);
+  check(e.kind == AlertKind::Emergency && e.hex == 4 && e.sound, "emergency squawk anywhere, ahead of military");
+  check(engine.active_kind() == AlertKind::Emergency, "emergency leads the banner");
+  e = engine.evaluate(list, st, 402000);
+  check(e.kind == AlertKind::None, "emergency once per code");
+
+  st.al_mil = false;
+  st.al_emerg = false;
+  engine.evaluate(list, st, 404000);
+  check(engine.active_hex() == 0, "switched off: nothing active");
+
+  st.al_mil = true;
+  st.al_mil_nm = 0;
+  engine.reseed();
+  list = {make(9, 200, true, 1234)};
+  engine.evaluate(list, st, 500000);
+  list.push_back(make(10, 240, true, 1234));
+  e = engine.evaluate(list, st, 502000);
+  check(e.kind == AlertKind::Military && e.hex == 10, "\"anywhere on the radar\"");
+}
+
+void test_format() {
+  char out[32];
+  fmt::thousands(11200, out, sizeof out);
+  check(!strcmp(out, "11,200"), "thousands");
+  Aircraft ac;
+  ac.alt_ft = 11234;
+  fmt::flight_level(ac, Units::Aviation, out, sizeof out);
+  check(!strcmp(out, "FL112"), "flight level");
+  ac.alt_ft = 2340;
+  fmt::flight_level(ac, Units::Aviation, out, sizeof out);
+  check(!strcmp(out, "2,300 ft"), "low altitude in feet");
+  fmt::distance(6.84f, Units::Aviation, out, sizeof out);
+  check(!strcmp(out, "6.8 nm"), "short distance");
+  fmt::distance(17.4f, Units::Metric, out, sizeof out);
+  check(!strcmp(out, "32 km"), "metric distance");
+  fmt::vertical(-1480, Units::Aviation, out, sizeof out);
+  check(!strcmp(out, "-1,500"), "vertical speed");
+  fmt::squawk(20, out, sizeof out);
+  check(!strcmp(out, "0020"), "squawk keeps leading zeros");
+}
+
+}  // namespace
+
+int selftest_run() {
+  test_geo();
+  test_parser();
+  test_store();
+  test_alerts();
+  test_format();
+  printf("%d checks, %d failed\n", s_checks, s_failed);
+  return s_failed == 0 ? 0 : 1;
+}

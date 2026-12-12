@@ -1,0 +1,77 @@
+// Every user setting, as plain data. The device loads and saves this through
+// NVS (src/device/settings.cpp); the simulator just keeps one in memory.
+
+#pragma once
+
+#include <stdint.h>
+
+enum class Units : uint8_t { Aviation = 0, Metric = 1, Imperial = 2 };
+enum class Trails : uint8_t { Off = 0, Short = 1, Medium = 2, Long = 3 };
+enum class FeedChoice : uint8_t { AdsbFi = 0, AdsbLol = 1, Automatic = 2 };
+
+// Bits of Settings::sound_mask.
+enum SoundCue : uint8_t {
+  kCueStartup = 1 << 0,
+  kCueTap = 1 << 1,
+  kCueMilitary = 1 << 2,
+  kCueEmergency = 1 << 3,
+  kCueNewAircraft = 1 << 4,
+};
+
+struct Settings {
+  // Display: the same keys and defaults as SigenStorPanel.
+  uint8_t bright = 120;        // 0..255 in use
+  uint8_t dim_bright = 60;     // 0..255 dimmed
+  uint16_t dim_s = 30;         // 0 = never
+  uint16_t pres_off_s = 300;   // room sensor: off when empty for; 0 = never
+  bool off_set = false;        // overnight backlight off
+  uint16_t off_start = 22 * 60 + 30;  // minutes after midnight
+  uint16_t off_end = 7 * 60;
+  uint8_t orient = 0;          // 0 or 2 (upside down)
+  char tz[40] = "Europe/London";
+
+  // Sound.
+  uint8_t snd_vol = 40;        // 0..100, 0 = off
+  uint8_t sound_mask = kCueStartup | kCueTap | kCueMilitary | kCueEmergency;
+
+  // Radar.
+  uint16_t range_nm = 50;
+  Units units = Units::Aviation;
+  bool show_rings = true;
+  bool show_sweep = false;
+  bool show_coast = true;
+  bool show_borders = true;
+  bool show_airports = true;
+  bool show_labels = true;
+  bool show_ground = true;
+  Trails trails = Trails::Short;
+  int32_t alt_min_ft = 0;      // 0 = no lower limit
+  int32_t alt_max_ft = 0;      // 0 = no upper limit
+  bool mil_only = false;
+  uint16_t max_ac = 200;
+
+  // Alerts.
+  bool al_mil = true;
+  uint16_t al_mil_nm = 25;     // 0 = anywhere on the radar
+  uint16_t al_repeat_min = 0;  // 0 = once for each aircraft
+  bool al_wake = true;
+  bool al_quiet = false;       // alert in the overnight hours too
+  bool al_emerg = true;
+
+  // Data.
+  bool has_home = false;
+  double home_lat = 0;
+  double home_lon = 0;
+  FeedChoice feed = FeedChoice::Automatic;
+  uint16_t poll_s = 5;
+  bool routes_on = true;
+  bool photos_on = false;      // off until the photo terms are settled (docs/PLAN.md)
+
+  // Device.
+  bool updates_auto = false;
+  char hostname[32] = "skyradar";
+};
+
+// The range steps the - and + buttons walk through.
+static constexpr uint16_t kRangeSteps[] = {5, 10, 25, 50, 100, 150, 250};
+static constexpr int kRangeStepCount = sizeof(kRangeSteps) / sizeof(kRangeSteps[0]);

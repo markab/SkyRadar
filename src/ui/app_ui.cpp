@@ -1,0 +1,910 @@
+#include "app_ui.h"
+
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+
+#include <vector>
+
+#include "core/format.h"
+#include "radar_view.h"
+#include "theme.h"
+
+namespace {
+
+using theme::kPanelW;
+using theme::kPanelX;
+
+enum class Mode : uint8_t { List, Detail, Tracking };
+
+AircraftStore* s_store = nullptr;
+Settings* s_settings = nullptr;
+AlertEngine* s_alerts = nullptr;
+const AppHost* s_host = nullptr;
+
+Mode s_mode = Mode::List;
+uint32_t s_focus = 0;            // the selected or tracked aircraft
+bool s_auto_range = true;
+uint16_t s_track_range = 0;      // the range auto-range has chosen
+uint32_t s_now = 0;
+uint32_t s_last_radar_ms = 0, s_last_panel_ms = 0;
+uint32_t s_seen_generation = 0xFFFFFFFF;
+uint32_t s_track_start_ms = 0;
+FeedStatus s_feed;
+int s_clock_h = -1, s_clock_m = 0;
+
+// A note that shows for a few seconds ("BAW117 has left coverage").
+char s_note[64] = "";
+uint32_t s_note_until = 0;
+
+// Lookups the host has answered, newest last.
+struct CachedLookup {
+  uint32_t hex;
+  LookupInfo info;
+};
+std::vector<CachedLookup> s_lookups;
+
+// ---- objects
+lv_obj_t* s_feed_dot;
+lv_obj_t* s_feed_label;
+lv_obj_t* s_scope_note;
+lv_obj_t* s_range_label;
+lv_obj_t* s_range_caption;
+lv_obj_t* s_banner;
+lv_obj_t* s_banner_label;
+lv_obj_t* s_edge;
+lv_obj_t* s_clock;
+
+lv_obj_t* s_list_page;
+lv_obj_t* s_list_title;
+lv_obj_t* s_list_sub;
+lv_obj_t* s_list_box;
+std::vector<lv_obj_t*> s_row_objs;
+std::vector<uint32_t> s_rows;    // hex per row, in display order
+
+lv_obj_t* s_detail_page;
+lv_obj_t *s_d_call, *s_d_oper, *s_d_reg, *s_d_type, *s_d_photo_text, *s_d_type_name, *s_d_route;
+lv_obj_t *s_d_val[6], *s_d_unit[6];
+lv_obj_t* s_d_mil;
+
+lv_obj_t* s_track_page;
+lv_obj_t *s_t_call, *s_t_sub, *s_t_route, *s_t_stats, *s_t_chart, *s_t_switch;
+lv_obj_t *s_t_val[6], *s_t_unit[6];
+
+// ---------------------------------------------------------------- helpers ---
+
+lv_obj_t* plain(lv_obj_t* parent, lv_coord_t x, lv_coord_t y, lv_coord_t w, lv_coord_t h) {
+  lv_obj_t* obj = lv_obj_create(parent);
+  lv_obj_remove_style_all(obj);
+  lv_obj_set_pos(obj, x, y);
+  lv_obj_set_size(obj, w, h);
+  lv_obj_clear_flag(obj, LV_OBJ_FLAG_SCROLLABLE);
+  return obj;
+}
+
+lv_obj_t* text(lv_obj_t* parent, lv_coord_t x, lv_coord_t y, int px, uint32_t rgb, const char* value = "") {
+  lv_obj_t* label = lv_label_create(parent);
+  lv_obj_set_style_text_font(label, theme::font(px), 0);
+  lv_obj_set_style_text_color(label, theme::colour(rgb), 0);
+  lv_obj_set_pos(label, x, y);
+  lv_label_set_text(label, value);
+  return label;
+}
+
+// Right-aligned: `right` is the x of the text's right edge.
+lv_obj_t* text_right(lv_obj_t* parent, lv_coord_t right, lv_coord_t y, int px, uint32_t rgb, lv_coord_t width = 200) {
+  lv_obj_t* label = text(parent, right - width, y, px, rgb);
+  lv_obj_set_width(label, width);
+  lv_label_set_long_mode(label, LV_LABEL_LONG_CLIP);
+  lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_RIGHT, 0);
+  return label;
+}
+
+void set_text(lv_obj_t* label, const char* value) {
+  if (strcmp(lv_label_get_text(label), value) != 0) lv_label_set_text(label, value);
+}
+
+lv_obj_t* hairline(lv_obj_t* parent, lv_coord_t x, lv_coord_t y, lv_coord_t w, lv_coord_t h = 1) {
+  lv_obj_t* line = plain(parent, x, y, w, h);
+  lv_obj_set_style_bg_color(line, theme::colour(theme::kHairline), 0);
+  lv_obj_set_style_bg_opa(line, LV_OPA_COVER, 0);
+  return line;
+}
+
+lv_obj_t* button(lv_obj_t* parent, lv_coord_t x, lv_coord_t y, lv_coord_t w, lv_coord_t h,
+                 const char* label, uint32_t bg, lv_event_cb_t on_click, int px = 24) {
+  lv_obj_t* btn = plain(parent, x, y, w, h);
+  lv_obj_set_style_bg_color(btn, theme::colour(bg), 0);
+  lv_obj_set_style_bg_opa(btn, LV_OPA_COVER, 0);
+  lv_obj_set_style_bg_opa(btn, LV_OPA_70, LV_STATE_PRESSED);
+  lv_obj_set_style_radius(btn, h >= w ? LV_RADIUS_CIRCLE : 14, 0);
+  lv_obj_add_flag(btn, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_add_event_cb(btn, on_click, LV_EVENT_CLICKED, nullptr);
+  if (label && label[0]) {
+    lv_obj_t* l = text(btn, 0, 0, px, theme::kText, label);
+    lv_obj_center(l);
+  }
+  return btn;
+}
+
+void line(lv_draw_ctx_t* ctx, lv_coord_t x1, lv_coord_t y1, lv_coord_t x2, lv_coord_t y2, uint32_t rgb,
+          lv_coord_t width) {
+  lv_draw_line_dsc_t dsc;
+  lv_draw_line_dsc_init(&dsc);
+  dsc.color = theme::colour(rgb);
+  dsc.width = width;
+  dsc.round_start = dsc.round_end = 1;
+  lv_point_t a{x1, y1}, b{x2, y2};
+  lv_draw_line(ctx, &dsc, &a, &b);
+}
+
+void draw_label(lv_draw_ctx_t* ctx, lv_coord_t x, lv_coord_t y, lv_coord_t w, const char* value, int px,
+                uint32_t rgb, lv_text_align_t align = LV_TEXT_ALIGN_LEFT) {
+  lv_draw_label_dsc_t dsc;
+  lv_draw_label_dsc_init(&dsc);
+  dsc.font = theme::font(px);
+  dsc.color = theme::colour(rgb);
+  dsc.align = align;
+  lv_area_t area{x, y, static_cast<lv_coord_t>(x + w - 1), static_cast<lv_coord_t>(y + px + 8)};
+  lv_draw_label(ctx, &dsc, &area, value, nullptr);
+}
+
+// A round button's minus, plus or back mark, drawn so no icon font is needed.
+void icon_draw(lv_event_t* e) {
+  lv_obj_t* obj = lv_event_get_target(e);
+  lv_draw_ctx_t* ctx = lv_event_get_draw_ctx(e);
+  const char kind = static_cast<char>(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)));
+  const lv_coord_t cx = (obj->coords.x1 + obj->coords.x2) / 2, cy = (obj->coords.y1 + obj->coords.y2) / 2;
+  if (kind == '-' || kind == '+') line(ctx, cx - 11, cy, cx + 11, cy, theme::kText, 3);
+  if (kind == '+') line(ctx, cx, cy - 11, cx, cy + 11, theme::kText, 3);
+  if (kind == '<') {
+    line(ctx, cx + 4, cy - 9, cx - 5, cy, theme::kText, 3);
+    line(ctx, cx - 5, cy, cx + 4, cy + 9, theme::kText, 3);
+  }
+}
+
+lv_obj_t* round_button(lv_obj_t* parent, lv_coord_t x, lv_coord_t y, char kind, lv_event_cb_t on_click) {
+  lv_obj_t* btn = button(parent, x, y, 56, 56, "", 0x2C2C2E, on_click);
+  lv_obj_add_event_cb(btn, icon_draw, LV_EVENT_DRAW_MAIN, reinterpret_cast<void*>(static_cast<intptr_t>(kind)));
+  // A fingertip is bigger than 56 px of this glass.
+  lv_obj_set_ext_click_area(btn, 8);
+  return btn;
+}
+
+const LookupInfo* lookup_for(uint32_t hex) {
+  for (const CachedLookup& c : s_lookups)
+    if (c.hex == hex) return &c.info;
+  return nullptr;
+}
+
+uint16_t shown_range() {
+  return (s_mode == Mode::Tracking && s_auto_range && s_track_range) ? s_track_range : s_settings->range_nm;
+}
+
+bool passes_filters(const Aircraft& ac) {
+  const Settings& st = *s_settings;
+  if (ac.hex == s_focus || ac.emergency() || s_alerts->is_active(ac.hex)) return true;
+  if (!st.show_ground && ac.on_ground) return false;
+  if (st.mil_only && !ac.military) return false;
+  if (st.alt_min_ft > 0 && !ac.on_ground && ac.alt_ft < st.alt_min_ft) return false;
+  if (st.alt_max_ft > 0 && ac.alt_ft > st.alt_max_ft) return false;
+  return true;
+}
+
+void describe_route(const LookupInfo* info, bool with_names, char* out, size_t size) {
+  out[0] = '\0';
+  if (!info || info->state != LookupInfo::kReady || !info->from_code[0] || !info->to_code[0]) return;
+  if (with_names)
+    snprintf(out, size, "%s #8E8E93 %s#  \xE2\x80\x93  %s #8E8E93 %s#", info->from_code, info->from_name,
+             info->to_code, info->to_name);
+  else
+    snprintf(out, size, "%s \xE2\x80\x93 %s", info->from_code, info->to_code);
+}
+
+// -------------------------------------------------------------- list rows ---
+
+constexpr lv_coord_t kRowH = 64;
+
+void row_draw(lv_event_t* e) {
+  lv_obj_t* obj = lv_event_get_target(e);
+  lv_draw_ctx_t* ctx = lv_event_get_draw_ctx(e);
+  const size_t index = reinterpret_cast<uintptr_t>(lv_event_get_user_data(e));
+  if (index >= s_rows.size()) return;
+  const Aircraft* ac = s_store->find(s_rows[index]);
+  if (!ac) return;
+  const Units units = s_settings->units;
+  const lv_coord_t x = obj->coords.x1, y = obj->coords.y1;
+  const bool alert = s_alerts->is_active(ac->hex);
+
+  if (alert) {
+    lv_draw_rect_dsc_t bg;
+    lv_draw_rect_dsc_init(&bg);
+    bg.bg_color = theme::colour(theme::kBannerRed);
+    lv_area_t area{x, y, static_cast<lv_coord_t>(x + kPanelW - 1), static_cast<lv_coord_t>(y + kRowH - 2)};
+    lv_draw_rect(ctx, &bg, &area);
+  }
+  line(ctx, x, y + kRowH - 1, x + kPanelW, y + kRowH - 1, theme::kHairline, 1);
+
+  radar_draw_glyph(ctx, x + 26, y + 31, *ac, 0.9f);
+
+  const uint32_t name_rgb = ac->emergency() || (alert && ac->military) ? theme::kAlarm : theme::kText;
+  draw_label(ctx, x + 50, y + 7, 150, ac->label(), 24, name_rgb);
+  if (ac->military) {
+    lv_point_t size;
+    lv_txt_get_size(&size, ac->label(), theme::font(24), 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    lv_draw_rect_dsc_t tag;
+    lv_draw_rect_dsc_init(&tag);
+    tag.bg_color = theme::colour(theme::kMilitary);
+    tag.radius = 5;
+    lv_area_t area{static_cast<lv_coord_t>(x + 58 + size.x), static_cast<lv_coord_t>(y + 12),
+                   static_cast<lv_coord_t>(x + 96 + size.x), static_cast<lv_coord_t>(y + 30)};
+    lv_draw_rect(ctx, &tag, &area);
+    draw_label(ctx, area.x1 + 5, area.y1 + 1, 40, "MIL", 14, 0x000000);
+  }
+
+  // Second line: type, then route or operator when the lookup has them.
+  char sub[64];
+  const LookupInfo* info = lookup_for(ac->hex);
+  char route[24];
+  describe_route(info, false, route, sizeof route);
+  const char* type = ac->type[0] ? ac->type : "----";
+  if (route[0]) snprintf(sub, sizeof sub, "%s \xC2\xB7 %s", type, route);
+  else if (info && info->state == LookupInfo::kReady && info->operator_name[0])
+    snprintf(sub, sizeof sub, "%s \xC2\xB7 %.22s", type, info->operator_name);
+  else if (ac->reg[0]) snprintf(sub, sizeof sub, "%s \xC2\xB7 %s", type, ac->reg);
+  else snprintf(sub, sizeof sub, "%s", type);
+  draw_label(ctx, x + 50, y + 38, 190, sub, 14, theme::kMuted);
+
+  // Altitude, with the climb or descent mark in its own slot so the column
+  // of "ft" stays straight.
+  char value[24];
+  fmt::altitude(*ac, units, value, sizeof value);
+  draw_label(ctx, x + 196, y + 9, 100, value, 20, theme::kText, LV_TEXT_ALIGN_RIGHT);
+  if (!ac->on_ground && fabsf(ac->vs) >= 150) {
+    const lv_coord_t ax = x + 306, ay = y + 21;
+    const lv_coord_t d = ac->vs > 0 ? -1 : 1;
+    line(ctx, ax, ay - 7 * d, ax, ay + 7 * d, theme::kMuted, 2);
+    line(ctx, ax, ay + 7 * d, ax - 4, ay + 3 * d, theme::kMuted, 2);
+    line(ctx, ax, ay + 7 * d, ax + 4, ay + 3 * d, theme::kMuted, 2);
+  }
+  if (ac->gs >= 0 && !ac->on_ground) {
+    fmt::speed(ac->gs, units, value, sizeof value);
+    draw_label(ctx, x + 196, y + 38, 100, value, 14, theme::kMuted, LV_TEXT_ALIGN_RIGHT);
+  }
+
+  fmt::distance(ac->dist_nm, units, value, sizeof value);
+  draw_label(ctx, x + 300, y + 7, 106, value, 24, theme::kText, LV_TEXT_ALIGN_RIGHT);
+  snprintf(value, sizeof value, "%s %03d\xC2\xB0", geo::compass8(ac->brg), static_cast<int>(lroundf(ac->brg)) % 360);
+  draw_label(ctx, x + 300, y + 38, 106, value, 14, theme::kMuted, LV_TEXT_ALIGN_RIGHT);
+}
+
+void row_clicked(lv_event_t* e) {
+  const size_t index = reinterpret_cast<uintptr_t>(lv_event_get_user_data(e));
+  if (index < s_rows.size()) app_ui_select(s_rows[index]);
+}
+
+void rebuild_rows() {
+  s_rows.clear();
+  const uint16_t range = s_settings->range_nm;
+  // Aircraft in an alert state lead the list, whatever their distance.
+  for (const Aircraft& ac : s_store->all())
+    if (s_alerts->is_active(ac.hex)) s_rows.push_back(ac.hex);
+  int within = 0;
+  for (const Aircraft& ac : s_store->all()) {
+    if (ac.dist_nm > range || !passes_filters(ac)) continue;
+    ++within;
+    if (s_alerts->is_active(ac.hex)) continue;
+    if (static_cast<int>(s_rows.size()) < s_settings->max_ac) s_rows.push_back(ac.hex);
+  }
+  while (s_row_objs.size() < s_rows.size()) {
+    const size_t index = s_row_objs.size();
+    lv_obj_t* row = plain(s_list_box, 0, static_cast<lv_coord_t>(index * kRowH), kPanelW, kRowH);
+    lv_obj_add_flag(row, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_style_bg_color(row, theme::colour(theme::kCard), LV_STATE_PRESSED);
+    lv_obj_set_style_bg_opa(row, LV_OPA_COVER, LV_STATE_PRESSED);
+    lv_obj_add_event_cb(row, row_draw, LV_EVENT_DRAW_MAIN, reinterpret_cast<void*>(index));
+    lv_obj_add_event_cb(row, row_clicked, LV_EVENT_CLICKED, reinterpret_cast<void*>(index));
+    s_row_objs.push_back(row);
+  }
+  for (size_t i = 0; i < s_row_objs.size(); ++i) {
+    if (i < s_rows.size()) lv_obj_clear_flag(s_row_objs[i], LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_add_flag(s_row_objs[i], LV_OBJ_FLAG_HIDDEN);
+  }
+  lv_obj_invalidate(s_list_box);
+
+  char title[40], sub[48], range_text[16];
+  snprintf(title, sizeof title, within == 1 ? "%d aircraft" : "%d aircraft", within);
+  fmt::range(range, s_settings->units, range_text, sizeof range_text);
+  if (!s_settings->has_home) snprintf(sub, sizeof sub, "home not set");
+  else snprintf(sub, sizeof sub, "within %s of Home", range_text);
+  set_text(s_list_title, title);
+  set_text(s_list_sub, sub);
+}
+
+// ---------------------------------------------------------------- telemetry ---
+
+const char* const kGridCaptions[6] = {"ALT", "SPEED", "V/S", "HEADING", "SQUAWK", "DISTANCE"};
+
+void build_grid(lv_obj_t* page, lv_coord_t y, lv_obj_t* val[6], lv_obj_t* unit[6]) {
+  for (int i = 0; i < 6; ++i) {
+    const lv_coord_t x = 24 + (i % 3) * 126, row_y = y + (i / 3) * 62;
+    lv_obj_t* caption = text(page, x, row_y, 14, theme::kMuted, kGridCaptions[i]);
+    lv_obj_set_style_text_letter_space(caption, 1, 0);
+    val[i] = text(page, x, row_y + 18, 28, theme::kText);
+    unit[i] = text(page, x, row_y + 30, 14, theme::kMuted);
+  }
+}
+
+void fill_grid(const Aircraft& ac, lv_obj_t* val[6], lv_obj_t* unit[6]) {
+  const Units units = s_settings->units;
+  char v[6][24];
+  const char* u[6] = {"", "", "", "", "", ""};
+  fmt::altitude_value(ac, units, v[0], sizeof v[0]);
+  if (!ac.on_ground && ac.alt_ft != kAltUnknown) u[0] = fmt::altitude_unit(units);
+  fmt::speed_value(ac.gs, units, v[1], sizeof v[1]);
+  if (ac.gs >= 0) u[1] = fmt::speed_unit(units);
+  fmt::vertical(ac.vs, units, v[2], sizeof v[2]);
+  if (fabsf(ac.vs) >= 150) u[2] = fmt::vertical_unit(units);
+  if (ac.track >= 0) snprintf(v[3], sizeof v[3], "%03d\xC2\xB0", static_cast<int>(lroundf(ac.track)) % 360);
+  else snprintf(v[3], sizeof v[3], "--");
+  fmt::squawk(ac.squawk, v[4], sizeof v[4]);
+  fmt::distance_value(ac.dist_nm, units, v[5], sizeof v[5]);
+  static char dist_unit[16];
+  snprintf(dist_unit, sizeof dist_unit, "%s %s", fmt::distance_unit(units), geo::compass8(ac.brg));
+  u[5] = dist_unit;
+  for (int i = 0; i < 6; ++i) {
+    set_text(val[i], v[i]);
+    set_text(unit[i], u[i]);
+    lv_obj_update_layout(val[i]);
+    lv_obj_set_x(unit[i], lv_obj_get_x(val[i]) + lv_obj_get_width(val[i]) + 5);
+    lv_obj_set_style_text_color(val[i], theme::colour(i == 4 && ac.emergency() ? theme::kAlarm : theme::kText), 0);
+  }
+}
+
+void refresh_detail() {
+  const Aircraft* ac = s_store->find(s_focus);
+  if (!ac) return;
+  const LookupInfo* info = lookup_for(ac->hex);
+  const bool ready = info && info->state == LookupInfo::kReady;
+  set_text(s_d_call, ac->label());
+  set_text(s_d_oper, ready && info->operator_name[0] ? info->operator_name
+                     : (info && info->state == LookupInfo::kLoading) ? "Looking up..." : "");
+  set_text(s_d_reg, ac->reg);
+  set_text(s_d_type, ac->type);
+  set_text(s_d_type_name, ready && info->type_name[0] ? info->type_name : (ac->desc[0] ? ac->desc : ac->type));
+  char route[120];
+  describe_route(info, true, route, sizeof route);
+  if (!route[0]) {
+    if (info && info->state == LookupInfo::kLoading) snprintf(route, sizeof route, "#8E8E93 Looking up the route...#");
+    else snprintf(route, sizeof route, "#8E8E93 No route known#");
+  }
+  set_text(s_d_route, route);
+  set_text(s_d_photo_text, s_settings->photos_on ? "No photograph" : "Photographs are switched off");
+  if (ac->military && s_alerts->is_active(ac->hex) && s_settings->al_mil_nm > 0) {
+    char range_text[16], warn[64];
+    fmt::range(s_settings->al_mil_nm, s_settings->units, range_text, sizeof range_text);
+    snprintf(warn, sizeof warn, "Military \xC2\xB7 inside your %s alert range", range_text);
+    set_text(s_d_mil, warn);
+  } else {
+    set_text(s_d_mil, ac->military ? "Military aircraft" : ac->emergency() ? "Emergency squawk" : "");
+  }
+  fill_grid(*ac, s_d_val, s_d_unit);
+}
+
+void refresh_tracking() {
+  const Aircraft* ac = s_store->find(s_focus);
+  if (!ac) return;
+  const LookupInfo* info = lookup_for(ac->hex);
+  const bool ready = info && info->state == LookupInfo::kReady;
+  set_text(s_t_call, ac->label());
+  char sub[80];
+  if (ready && info->operator_name[0]) snprintf(sub, sizeof sub, "%s \xC2\xB7 %s", info->operator_name, ac->type);
+  else snprintf(sub, sizeof sub, "%s%s%s", ac->reg, ac->reg[0] && ac->type[0] ? " \xC2\xB7 " : "", ac->type);
+  set_text(s_t_sub, sub);
+  char route[120];
+  describe_route(info, true, route, sizeof route);
+  if (!route[0]) snprintf(route, sizeof route, "#8E8E93 No route known#");
+  set_text(s_t_route, route);
+  fill_grid(*ac, s_t_val, s_t_unit);
+
+  // How long, and how far, the track we hold covers.
+  const std::vector<TrailPoint>& track = s_store->focus_track();
+  double flown = 0;
+  for (size_t i = 1; i < track.size(); ++i)
+    flown += geo::distance_nm({track[i - 1].lat, track[i - 1].lon}, {track[i].lat, track[i].lon});
+  const uint32_t minutes = track.empty() ? 0 : (s_now - track.front().ms) / 60000;
+  char dist[16], stats[64];
+  fmt::distance(static_cast<float>(flown), s_settings->units, dist, sizeof dist);
+  snprintf(stats, sizeof stats, "%u min \xC2\xB7 %s flown", static_cast<unsigned>(minutes), dist);
+  set_text(s_t_stats, stats);
+  lv_obj_invalidate(s_t_chart);
+
+  if (s_auto_range) {
+    uint16_t want = kRangeSteps[kRangeStepCount - 1];
+    for (int i = 0; i < kRangeStepCount; ++i)
+      if (kRangeSteps[i] >= ac->dist_nm * 1.15f) { want = kRangeSteps[i]; break; }
+    s_track_range = want;
+  }
+}
+
+// Altitude against time for the track we hold.
+void chart_draw(lv_event_t* e) {
+  lv_obj_t* obj = lv_event_get_target(e);
+  lv_draw_ctx_t* ctx = lv_event_get_draw_ctx(e);
+  const std::vector<TrailPoint>& track = s_store->focus_track();
+  const lv_coord_t x0 = obj->coords.x1, y0 = obj->coords.y1;
+  const lv_coord_t w = lv_obj_get_width(obj), h = lv_obj_get_height(obj);
+  line(ctx, x0, y0 + h - 1, x0 + w, y0 + h - 1, theme::kHairline, 1);
+  if (track.size() < 2) {
+    draw_label(ctx, x0, y0 + h / 2 - 10, w, "Building the track...", 14, theme::kMuted, LV_TEXT_ALIGN_CENTER);
+    return;
+  }
+  int32_t top = 5000;
+  for (const TrailPoint& p : track)
+    if (p.alt_ft != kAltUnknown && p.alt_ft > top) top = p.alt_ft;
+  top = ((top + 4999) / 5000) * 5000;
+  const uint32_t t0 = track.front().ms, t1 = track.back().ms;
+  const double span = t1 > t0 ? static_cast<double>(t1 - t0) : 1.0;
+  lv_coord_t px = 0, py = 0;
+  bool have = false;
+  for (const TrailPoint& p : track) {
+    if (p.alt_ft == kAltUnknown) continue;
+    const lv_coord_t x = static_cast<lv_coord_t>(x0 + lround((p.ms - t0) / span * (w - 6)));
+    const lv_coord_t y = static_cast<lv_coord_t>(y0 + h - 3 - lround(static_cast<double>(p.alt_ft) / top * (h - 22)));
+    if (have) line(ctx, px, py, x, y, theme::altitude_colour(p.alt_ft, false), 3);
+    px = x; py = y; have = true;
+  }
+  char label[24], value[16];
+  fmt::thousands(s_settings->units == Units::Metric ? lround(top * 0.3048) : top, value, sizeof value);
+  snprintf(label, sizeof label, "%s %s", value, fmt::altitude_unit(s_settings->units));
+  draw_label(ctx, x0, y0, 150, label, 14, theme::kMuted);
+}
+
+// ---------------------------------------------------------------- chrome ---
+
+void legend_draw(lv_event_t* e) {
+  lv_obj_t* obj = lv_event_get_target(e);
+  lv_draw_ctx_t* ctx = lv_event_get_draw_ctx(e);
+  static const uint32_t colours[5] = {theme::kAltGround, theme::kAltLow, theme::kAltMid, theme::kAltHigh, theme::kAltCruise};
+  const bool metric = s_settings->units == Units::Metric;
+  const char* const feet[5] = {"GND", "<5k", "<15k", "<30k", "30k+"};
+  const char* const metres[5] = {"GND", "<1.5", "<4.5", "<9", "9 km+"};
+  for (int i = 0; i < 5; ++i) {
+    const lv_coord_t x = obj->coords.x1 + i * 40, y = obj->coords.y1;
+    lv_draw_rect_dsc_t bar;
+    lv_draw_rect_dsc_init(&bar);
+    bar.bg_color = theme::colour(colours[i]);
+    bar.radius = 2;
+    lv_area_t area{x, y, static_cast<lv_coord_t>(x + 37), static_cast<lv_coord_t>(y + 4)};
+    lv_draw_rect(ctx, &bar, &area);
+    draw_label(ctx, x - 4, y + 9, 46, (metric ? metres : feet)[i], 14, theme::kMuted, LV_TEXT_ALIGN_CENTER);
+  }
+}
+
+void step_range(int direction) {
+  if (s_mode == Mode::Tracking && s_auto_range) {
+    // Taking the range by hand ends auto-range, starting from what is shown.
+    s_auto_range = false;
+    s_settings->range_nm = s_track_range ? s_track_range : s_settings->range_nm;
+    lv_obj_clear_state(s_t_switch, LV_STATE_CHECKED);
+  }
+  int index = 0;
+  for (int i = 0; i < kRangeStepCount; ++i)
+    if (kRangeSteps[i] <= s_settings->range_nm) index = i;
+  index += direction;
+  if (index < 0 || index >= kRangeStepCount) return;
+  s_settings->range_nm = kRangeSteps[index];
+  if (s_host && s_host->settings_changed) s_host->settings_changed();
+  s_seen_generation = 0xFFFFFFFF;
+  s_last_panel_ms = 0;
+  s_last_radar_ms = 0;
+}
+
+void on_minus(lv_event_t*) { step_range(-1); }
+void on_plus(lv_event_t*) { step_range(1); }
+void on_back(lv_event_t*) { app_ui_show_list(); }
+void on_track(lv_event_t*) { app_ui_track(s_focus); }
+void on_stop(lv_event_t*) { app_ui_select(s_focus); }
+void on_details(lv_event_t*) { app_ui_select(s_focus); }
+void on_handle(lv_event_t*) { if (s_host && s_host->open_settings) s_host->open_settings(); }
+void on_banner(lv_event_t*) {
+  if (s_alerts->active_hex()) app_ui_select(s_alerts->active_hex());
+  else if (s_host && s_host->open_settings && (s_feed.problem || !s_feed.wifi)) s_host->open_settings();
+}
+void on_auto_range(lv_event_t* e) {
+  s_auto_range = lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED);
+  s_last_panel_ms = 0;
+}
+void on_radar_tap(uint32_t hex) {
+  if (hex) {
+    if (s_mode == Mode::Tracking && hex == s_focus) return;
+    app_ui_select(hex);
+  } else if (s_mode == Mode::Detail) {
+    app_ui_show_list();
+  }
+}
+
+void show_page(Mode mode) {
+  s_mode = mode;
+  auto show = [](lv_obj_t* page, bool on) {
+    if (on) lv_obj_clear_flag(page, LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_add_flag(page, LV_OBJ_FLAG_HIDDEN);
+  };
+  show(s_list_page, mode == Mode::List);
+  show(s_detail_page, mode == Mode::Detail);
+  show(s_track_page, mode == Mode::Tracking);
+  s_last_panel_ms = 0;
+  s_last_radar_ms = 0;
+  s_seen_generation = 0xFFFFFFFF;
+}
+
+void edge_pulse(void* obj, int32_t value) {
+  lv_obj_set_style_border_opa(static_cast<lv_obj_t*>(obj), static_cast<lv_opa_t>(value), 0);
+}
+
+void refresh_banner() {
+  char message[96] = "";
+  uint32_t bg = theme::kBannerInfo, fg = theme::kText;
+  const Aircraft* alert = s_alerts->active_hex() ? s_store->find(s_alerts->active_hex()) : nullptr;
+  if (alert) {
+    char dist[16];
+    fmt::distance(alert->dist_nm, s_settings->units, dist, sizeof dist);
+    if (s_alerts->active_kind() == AlertKind::Emergency)
+      snprintf(message, sizeof message, "Emergency %04u \xC2\xB7 %s %s \xC2\xB7 %s %s", alert->squawk, alert->label(),
+               alert->type, dist, geo::compass8(alert->brg));
+    else
+      snprintf(message, sizeof message, "Military aircraft \xC2\xB7 %s %s \xC2\xB7 %s %s", alert->label(), alert->type,
+               dist, geo::compass8(alert->brg));
+    bg = theme::kBannerRed;
+    fg = theme::kAlarm;
+  } else if (!s_feed.wifi) {
+    snprintf(message, sizeof message, "No WiFi. Tap to choose a network");
+    bg = theme::kBannerAmber;
+    fg = theme::kWarning;
+  } else if (!s_settings->has_home) {
+    snprintf(message, sizeof message, "Set your location to start the radar");
+    bg = theme::kBannerAmber;
+    fg = theme::kWarning;
+  } else if (s_feed.problem) {
+    snprintf(message, sizeof message, "%s", s_feed.message);
+    bg = theme::kBannerAmber;
+    fg = theme::kWarning;
+  } else if (s_note[0] && s_now < s_note_until) {
+    snprintf(message, sizeof message, "%s", s_note);
+  }
+
+  const bool alerting = alert != nullptr;
+  if (!message[0]) {
+    lv_obj_add_flag(s_banner, LV_OBJ_FLAG_HIDDEN);
+  } else {
+    set_text(s_banner_label, message);
+    lv_obj_set_style_bg_color(s_banner, theme::colour(bg), 0);
+    lv_obj_set_style_text_color(s_banner_label, theme::colour(fg), 0);
+    lv_obj_clear_flag(s_banner, LV_OBJ_FLAG_HIDDEN);
+    // Over the scope, clear of the panel's headings. The feed line gives way
+    // to it: a banner always says something more pressing.
+    lv_obj_update_layout(s_banner);
+    lv_obj_set_pos(s_banner, theme::kScopeCx - lv_obj_get_width(s_banner) / 2, 22);
+  }
+  const bool edge_on = !lv_obj_has_flag(s_edge, LV_OBJ_FLAG_HIDDEN);
+  if (alerting && !edge_on) {
+    lv_obj_clear_flag(s_edge, LV_OBJ_FLAG_HIDDEN);
+    lv_anim_t a;
+    lv_anim_init(&a);
+    lv_anim_set_var(&a, s_edge);
+    lv_anim_set_exec_cb(&a, edge_pulse);
+    lv_anim_set_values(&a, 255, 90);
+    lv_anim_set_time(&a, 700);
+    lv_anim_set_playback_time(&a, 700);
+    lv_anim_set_repeat_count(&a, 12);   // about 17 s, then steady
+    lv_anim_start(&a);
+  } else if (!alerting && edge_on) {
+    lv_anim_del(s_edge, edge_pulse);
+    lv_obj_add_flag(s_edge, LV_OBJ_FLAG_HIDDEN);
+  }
+}
+
+void refresh_chrome() {
+  // Feed: a dot and "adsb.fi · 2 s".
+  char feed[64];
+  uint32_t dot = theme::kMuted;
+  if (!s_feed.last_ok_ms) {
+    snprintf(feed, sizeof feed, "%s", s_feed.wifi ? "Waiting for the feed" : "Offline");
+  } else {
+    const uint32_t age = (s_now - s_feed.last_ok_ms) / 1000;
+    if (age < 60) snprintf(feed, sizeof feed, "%s \xC2\xB7 %u s", s_feed.source, static_cast<unsigned>(age));
+    else snprintf(feed, sizeof feed, "%s \xC2\xB7 %u min ago", s_feed.source, static_cast<unsigned>(age / 60));
+    dot = age < 30 ? theme::kGood : age < 90 ? theme::kWarning : theme::kAlarm;
+  }
+  set_text(s_feed_label, feed);
+  lv_obj_set_style_bg_color(s_feed_dot, theme::colour(dot), 0);
+
+  char range_text[16];
+  fmt::range(shown_range(), s_settings->units, range_text, sizeof range_text);
+  set_text(s_range_label, range_text);
+  set_text(s_range_caption, s_mode == Mode::Tracking && s_auto_range ? "Auto" : "");
+
+  if (s_mode == Mode::Tracking) {
+    int others = 0;
+    for (const Aircraft& ac : s_store->all())
+      if (ac.hex != s_focus && ac.dist_nm <= shown_range()) ++others;
+    char note[40];
+    snprintf(note, sizeof note, others == 1 ? "%d other hidden" : "%d others hidden", others);
+    set_text(s_scope_note, note);
+  } else {
+    set_text(s_scope_note, "");
+  }
+
+  if (s_clock_h >= 0 && s_mode == Mode::List) {
+    char clock[8];
+    snprintf(clock, sizeof clock, "%02d:%02d", s_clock_h, s_clock_m);
+    set_text(s_clock, clock);
+  } else {
+    set_text(s_clock, "");
+  }
+  refresh_banner();
+  const bool banner = !lv_obj_has_flag(s_banner, LV_OBJ_FLAG_HIDDEN);
+  for (lv_obj_t* obj : {s_feed_dot, s_feed_label}) {
+    if (banner) lv_obj_add_flag(obj, LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_clear_flag(obj, LV_OBJ_FLAG_HIDDEN);
+  }
+  lv_obj_set_y(s_scope_note, banner ? 76 : 52);
+  lv_obj_set_x(s_scope_note, banner ? 32 : 48);
+}
+
+void build(lv_obj_t* screen) {
+  lv_obj_set_style_bg_color(screen, theme::colour(theme::kBg), 0);
+  lv_obj_set_style_bg_opa(screen, LV_OPA_COVER, 0);
+  lv_obj_clear_flag(screen, LV_OBJ_FLAG_SCROLLABLE);
+
+  radar_view_create(screen, on_radar_tap);
+
+  // Scope chrome. Each piece sits on a black backing so the map does not run
+  // through its text.
+  s_feed_dot = plain(screen, 32, 35, 8, 8);
+  lv_obj_set_style_radius(s_feed_dot, LV_RADIUS_CIRCLE, 0);
+  lv_obj_set_style_bg_opa(s_feed_dot, LV_OPA_COVER, 0);
+  s_feed_label = text(screen, 48, 28, 18, theme::kMuted);
+  s_scope_note = text(screen, 48, 52, 18, theme::kMuted);
+  for (lv_obj_t* l : {s_feed_label, s_scope_note}) {
+    lv_obj_set_style_bg_color(l, theme::colour(theme::kBg), 0);
+    lv_obj_set_style_bg_opa(l, LV_OPA_COVER, 0);
+  }
+
+  lv_obj_t* range_back = plain(screen, 24, 500, 216, 72);
+  lv_obj_set_style_bg_color(range_back, theme::colour(theme::kBg), 0);
+  lv_obj_set_style_bg_opa(range_back, LV_OPA_80, 0);
+  lv_obj_set_style_radius(range_back, 36, 0);
+  round_button(screen, 32, 508, '-', on_minus);
+  round_button(screen, 172, 508, '+', on_plus);
+  s_range_caption = text(screen, 88, 514, 14, theme::kMuted);
+  lv_obj_set_width(s_range_caption, 84);
+  lv_obj_set_style_text_align(s_range_caption, LV_TEXT_ALIGN_CENTER, 0);
+  s_range_label = text(screen, 88, 526, 20, theme::kText);
+  lv_obj_set_width(s_range_label, 84);
+  lv_obj_set_style_text_align(s_range_label, LV_TEXT_ALIGN_CENTER, 0);
+
+  lv_obj_t* legend = plain(screen, 392, 518, 200, 30);
+  lv_obj_add_event_cb(legend, legend_draw, LV_EVENT_DRAW_MAIN, nullptr);
+
+  hairline(screen, kPanelX, 0, 1, 600);
+
+  // ---- list
+  s_list_page = plain(screen, kPanelX + 1, 0, kPanelW - 1, 600);
+  s_list_title = text(s_list_page, 24, 80, 32, theme::kText);
+  s_list_sub = text_right(s_list_page, kPanelW - 24, 92, 18, theme::kMuted, 230);
+  hairline(s_list_page, 0, 128, kPanelW);
+  s_list_box = plain(s_list_page, 0, 129, kPanelW, 427);
+  lv_obj_add_flag(s_list_box, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_set_scroll_dir(s_list_box, LV_DIR_VER);
+  lv_obj_set_scrollbar_mode(s_list_box, LV_SCROLLBAR_MODE_ACTIVE);
+
+  // ---- detail
+  s_detail_page = plain(screen, kPanelX + 1, 0, kPanelW - 1, 600);
+  round_button(s_detail_page, 20, 24, '<', on_back);
+  s_d_call = text(s_detail_page, 90, 22, 32, theme::kText);
+  s_d_oper = text(s_detail_page, 90, 60, 18, theme::kMuted);
+  lv_obj_set_width(s_d_oper, 200);
+  lv_label_set_long_mode(s_d_oper, LV_LABEL_LONG_DOT);
+  s_d_reg = text_right(s_detail_page, kPanelW - 24, 28, 24, theme::kText, 130);
+  s_d_type = text_right(s_detail_page, kPanelW - 24, 60, 18, theme::kMuted, 100);
+  lv_obj_t* photo = plain(s_detail_page, 24, 92, 376, 196);
+  lv_obj_set_style_bg_color(photo, theme::colour(theme::kCard), 0);
+  lv_obj_set_style_bg_opa(photo, LV_OPA_COVER, 0);
+  lv_obj_set_style_radius(photo, 16, 0);
+  s_d_photo_text = text(photo, 0, 0, 18, theme::kMuted);
+  lv_obj_center(s_d_photo_text);
+  s_d_type_name = text(s_detail_page, 24, 300, 24, theme::kText);
+  lv_obj_set_width(s_d_type_name, 376);
+  lv_label_set_long_mode(s_d_type_name, LV_LABEL_LONG_DOT);
+  s_d_route = text(s_detail_page, 24, 332, 20, theme::kText);
+  lv_label_set_recolor(s_d_route, true);
+  lv_obj_set_width(s_d_route, 376);
+  lv_label_set_long_mode(s_d_route, LV_LABEL_LONG_DOT);
+  hairline(s_detail_page, 24, 366, 376);
+  build_grid(s_detail_page, 376, s_d_val, s_d_unit);
+  s_d_mil = text(s_detail_page, 24, 0, 18, theme::kAlarm);
+  lv_obj_set_pos(s_d_mil, 40, 258);  // inside the photo box, bottom left
+  button(s_detail_page, 24, 504, 376, 56, "Track", theme::kAccent, on_track);
+
+  // ---- tracking
+  s_track_page = plain(screen, kPanelX + 1, 0, kPanelW - 1, 600);
+  s_t_call = text(s_track_page, 24, 22, 32, theme::kText);
+  lv_obj_t* pill = plain(s_track_page, 0, 0, 104, 26);
+  lv_obj_set_style_bg_color(pill, theme::colour(theme::kAccent), 0);
+  lv_obj_set_style_bg_opa(pill, LV_OPA_COVER, 0);
+  lv_obj_set_style_radius(pill, 13, 0);
+  lv_obj_align(pill, LV_ALIGN_TOP_RIGHT, -24, 28);
+  lv_obj_t* pill_text = text(pill, 0, 0, 14, theme::kText, "TRACKING");
+  lv_obj_set_style_text_letter_space(pill_text, 1, 0);
+  lv_obj_center(pill_text);
+  s_t_sub = text(s_track_page, 24, 60, 18, theme::kMuted);
+  hairline(s_track_page, 0, 94, kPanelW);
+  s_t_route = text(s_track_page, 24, 108, 20, theme::kText);
+  lv_label_set_recolor(s_t_route, true);
+  lv_obj_set_width(s_t_route, 376);
+  lv_label_set_long_mode(s_t_route, LV_LABEL_LONG_DOT);
+  build_grid(s_track_page, 146, s_t_val, s_t_unit);
+  hairline(s_track_page, 24, 272, 376);
+  lv_obj_t* cap = text(s_track_page, 24, 284, 14, theme::kMuted, "ALTITUDE");
+  lv_obj_set_style_text_letter_space(cap, 2, 0);
+  s_t_stats = text_right(s_track_page, kPanelW - 24, 284, 14, theme::kMuted, 260);
+  s_t_chart = plain(s_track_page, 24, 308, 376, 84);
+  lv_obj_add_event_cb(s_t_chart, chart_draw, LV_EVENT_DRAW_MAIN, nullptr);
+  text(s_track_page, 24, 414, 24, theme::kText, "Auto range");
+  s_t_switch = lv_switch_create(s_track_page);
+  lv_obj_set_size(s_t_switch, 64, 34);
+  lv_obj_set_pos(s_t_switch, kPanelW - 24 - 64, 410);
+  lv_obj_set_style_bg_color(s_t_switch, theme::colour(theme::kControl), LV_PART_MAIN);
+  lv_obj_set_style_bg_color(s_t_switch, theme::colour(theme::kAccent), LV_PART_INDICATOR | LV_STATE_CHECKED);
+  lv_obj_set_style_bg_color(s_t_switch, theme::colour(theme::kText), LV_PART_KNOB);
+  lv_obj_add_state(s_t_switch, LV_STATE_CHECKED);
+  lv_obj_set_ext_click_area(s_t_switch, 12);
+  lv_obj_add_event_cb(s_t_switch, on_auto_range, LV_EVENT_VALUE_CHANGED, nullptr);
+  button(s_track_page, 24, 440 + 24, 240, 56, "Stop tracking", theme::kControl, on_stop);
+  button(s_track_page, 24 + 240 + 16, 440 + 24, 120, 56, "Details", theme::kControl, on_details, 20);
+
+  // ---- over everything
+  s_clock = text_right(screen, 1024 - 24, 34, 24, theme::kMuted, 90);
+
+  // The settings handle: a 120x5 bar in a hit area a thumb can find.
+  lv_obj_t* handle_area = plain(screen, 412, 544, 200, 48);
+  lv_obj_add_flag(handle_area, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_add_event_cb(handle_area, on_handle, LV_EVENT_CLICKED, nullptr);
+  lv_obj_t* handle = plain(handle_area, 40, 20, 120, 5);
+  lv_obj_set_style_bg_color(handle, theme::colour(0x48484A), 0);
+  lv_obj_set_style_bg_opa(handle, LV_OPA_COVER, 0);
+  lv_obj_set_style_radius(handle, 3, 0);
+
+  s_banner = lv_obj_create(screen);
+  lv_obj_remove_style_all(s_banner);
+  lv_obj_set_size(s_banner, LV_SIZE_CONTENT, 46);
+  lv_obj_set_style_max_width(s_banner, 560, 0);
+  lv_obj_set_style_pad_hor(s_banner, 26, 0);
+  lv_obj_set_style_radius(s_banner, 23, 0);
+  lv_obj_set_style_bg_opa(s_banner, LV_OPA_COVER, 0);
+  lv_obj_clear_flag(s_banner, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_add_flag(s_banner, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_set_ext_click_area(s_banner, 10);
+  lv_obj_add_event_cb(s_banner, on_banner, LV_EVENT_CLICKED, nullptr);
+  s_banner_label = text(s_banner, 0, 0, 18, theme::kText);
+  lv_obj_align(s_banner_label, LV_ALIGN_LEFT_MID, 0, 0);
+  lv_obj_add_flag(s_banner, LV_OBJ_FLAG_HIDDEN);
+
+  s_edge = plain(screen, 12, 12, 1000, 576);
+  lv_obj_set_style_border_color(s_edge, theme::colour(theme::kAlarm), 0);
+  lv_obj_set_style_border_width(s_edge, 8, 0);
+  lv_obj_set_style_radius(s_edge, 36, 0);
+  lv_obj_add_flag(s_edge, LV_OBJ_FLAG_HIDDEN);
+
+  show_page(Mode::List);
+}
+
+}  // namespace
+
+void app_ui_begin(lv_obj_t* screen, AircraftStore* store, Settings* settings, AlertEngine* alerts,
+                  const AppHost* host) {
+  s_store = store;
+  s_settings = settings;
+  s_alerts = alerts;
+  s_host = host;
+  build(screen);
+}
+
+void app_ui_tick(uint32_t now_ms) {
+  s_now = now_ms;
+  const bool poll = s_store->generation() != s_seen_generation;
+
+  if (poll || now_ms - s_last_panel_ms >= 1000) {
+    s_last_panel_ms = now_ms;
+    s_seen_generation = s_store->generation();
+    // The aircraft in focus has gone: say so, and go back to the list.
+    if (s_mode != Mode::List && !s_store->find(s_focus)) {
+      snprintf(s_note, sizeof s_note, "%s", s_mode == Mode::Tracking ? "Tracking ended: the aircraft left coverage"
+                                                                   : "That aircraft has left coverage");
+      s_note_until = now_ms + 8000;
+      app_ui_show_list();
+    }
+    if (s_mode == Mode::List) rebuild_rows();
+    else if (s_mode == Mode::Detail) refresh_detail();
+    else refresh_tracking();
+    refresh_chrome();
+  }
+
+  if (poll || now_ms - s_last_radar_ms >= 100) {
+    s_last_radar_ms = now_ms;
+    RadarState state;
+    state.store = s_store;
+    state.settings = s_settings;
+    state.alerts = s_alerts;
+    state.range_nm = shown_range();
+    state.selected_hex = s_mode == Mode::Detail ? s_focus : 0;
+    state.only_hex = s_mode == Mode::Tracking ? s_focus : 0;
+    state.show_alert_ring = s_alerts->active_kind() == AlertKind::Military && s_mode != Mode::Tracking;
+    state.now_ms = now_ms;
+    radar_view_update(state);
+  }
+}
+
+void app_ui_on_poll(const AlertEvent& event, uint32_t now_ms) {
+  s_now = now_ms;
+  if (event.kind == AlertKind::None) return;
+  if (event.sound && s_host) {
+    if (s_host->play_cue) s_host->play_cue(event.kind == AlertKind::Emergency ? kCueEmergency : kCueMilitary);
+    if (s_settings->al_wake && s_host->wake_screen) s_host->wake_screen();
+  }
+  s_last_panel_ms = 0;
+}
+
+void app_ui_set_lookup(uint32_t hex, const LookupInfo& info) {
+  for (CachedLookup& c : s_lookups)
+    if (c.hex == hex) { c.info = info; s_last_panel_ms = 0; return; }
+  if (s_lookups.size() >= 64) s_lookups.erase(s_lookups.begin());
+  s_lookups.push_back({hex, info});
+  s_last_panel_ms = 0;
+}
+
+void app_ui_set_feed(const FeedStatus& status) { s_feed = status; }
+
+void app_ui_set_clock(int hour, int minute) {
+  s_clock_h = hour;
+  s_clock_m = minute;
+}
+
+void app_ui_settings_changed() {
+  s_seen_generation = 0xFFFFFFFF;
+  s_last_panel_ms = 0;
+  s_last_radar_ms = 0;
+}
+
+void app_ui_show_list() {
+  s_focus = 0;
+  s_store->set_focus(0);
+  show_page(Mode::List);
+}
+
+void app_ui_select(uint32_t hex) {
+  const Aircraft* ac = s_store->find(hex);
+  if (!ac) return;
+  s_focus = hex;
+  s_store->set_focus(hex);
+  const LookupInfo* have = lookup_for(hex);
+  if ((!have || have->state == LookupInfo::kNone) && s_host && s_host->request_lookup) {
+    LookupInfo loading;
+    loading.state = LookupInfo::kLoading;
+    app_ui_set_lookup(hex, loading);
+    s_host->request_lookup(hex, ac->flight);
+  }
+  show_page(Mode::Detail);
+}
+
+void app_ui_track(uint32_t hex) {
+  if (!s_store->find(hex)) return;
+  s_focus = hex;
+  s_store->set_focus(hex);
+  s_track_start_ms = s_now;
+  s_auto_range = true;
+  s_track_range = 0;
+  lv_obj_add_state(s_t_switch, LV_STATE_CHECKED);
+  show_page(Mode::Tracking);
+}
