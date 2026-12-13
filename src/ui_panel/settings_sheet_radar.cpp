@@ -474,6 +474,35 @@ lv_obj_t* stepped_slider(lv_obj_t* parent, const char* name, int32_t max, lv_obj
   return slider;
 }
 
+// A slider on one line: the name, the slider, its value. The stacked kind (name
+// above, slider below) needs the knob's height between them, and these pages
+// have too many rows to give it: the knob sat on the name.
+lv_obj_t* side_slider(lv_obj_t* parent, const char* name, int32_t max, lv_coord_t width,
+                      lv_obj_t** value, lv_event_cb_t changed) {
+  lv_obj_t* line = row(parent);
+  lv_obj_set_style_min_height(line, 40, LV_PART_MAIN);
+  text(line, FONT_ROW, PUCK_COLOUR_TEXT, name);
+  lv_obj_t* right = plain(line);
+  lv_obj_set_size(right, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+  lv_obj_set_flex_flow(right, LV_FLEX_FLOW_ROW);
+  lv_obj_set_flex_align(right, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  lv_obj_set_style_pad_column(right, 18, LV_PART_MAIN);
+  // The knob is taller than the bar it rides on, and wider at its ends.
+  lv_obj_set_style_min_height(right, 34, LV_PART_MAIN);
+  lv_obj_set_style_pad_left(right, 12, LV_PART_MAIN);
+  lv_obj_add_flag(right, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
+  lv_obj_add_flag(line, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
+  lv_obj_t* obj = slider(right, 0, max);
+  lv_obj_set_width(obj, width);
+  *value = text(right, FONT_ROW, PUCK_COLOUR_TEXT, "");
+  lv_obj_set_width(*value, 92);
+  lv_obj_set_style_text_align(*value, LV_TEXT_ALIGN_RIGHT, LV_PART_MAIN);
+  lv_obj_set_style_opa(obj, LV_OPA_40, LV_STATE_DISABLED);
+  lv_obj_add_event_cb(obj, changed, LV_EVENT_VALUE_CHANGED, nullptr);
+  lv_obj_add_event_cb(obj, changed, LV_EVENT_RELEASED, nullptr);
+  return obj;
+}
+
 // A row that opens the keypad: the name, and its value as a button.
 lv_obj_t* coordinate_row(lv_obj_t* parent, const char* name, lv_event_cb_t tapped) {
   lv_obj_t* line = row(parent);
@@ -501,15 +530,15 @@ void radar_build_page(lv_obj_t* tile) {
   lv_obj_t* body = page_body(tile);
 
   lv_obj_t* left = card(body, 560, CARD_H);
-  lv_obj_set_style_pad_row(left, 5, LV_PART_MAIN);
+  lv_obj_set_style_pad_row(left, 8, LV_PART_MAIN);
   caption(left, "SCOPE");
-  s_range = stepped_slider(left, "Range at start", kRangeStepCount - 1, &s_range_value, on_range);
+  s_range = side_slider(left, "Range at start", kRangeStepCount - 1, 200, &s_range_value, on_range);
   static const char* UNITS[] = {"Aviation", "Metric", "Imperial", ""};
-  s_units = choice_row(left, "Units", UNITS, 360, on_units);
+  s_units = choice_row(left, "Units", UNITS, 330, on_units);
   static const char* TRAILS[] = {"Off", "Short", "Medium", "Long", ""};
-  s_trails = choice_row(left, "Trails", TRAILS, 360, on_trails);
+  s_trails = choice_row(left, "Trails", TRAILS, 330, on_trails);
   static const char* LABEL_LINES[] = {"Flight level", "Aircraft type", ""};
-  s_label_line = choice_row(left, "Labels show", LABEL_LINES, 360, on_label_line);
+  s_label_line = choice_row(left, "Labels show", LABEL_LINES, 330, on_label_line);
   divider(left);
   caption(left, "FILTERS");
   lv_obj_t* altitude = row(left);
@@ -522,8 +551,8 @@ void radar_build_page(lv_obj_t* tile) {
   s_alt_min = stepper(limits, 86, on_altitude, 0, 1);
   text(limits, FONT_HINT, PUCK_COLOUR_MUTED, "to");
   s_alt_max = stepper(limits, 86, on_altitude, 2, 3);
-  s_max_ac = stepped_slider(left, "Most aircraft listed", last_index(MAX_AIRCRAFT_STEPS),
-                            &s_max_ac_value, on_max_ac);
+  s_max_ac = side_slider(left, "Most aircraft", last_index(MAX_AIRCRAFT_STEPS), 200,
+                         &s_max_ac_value, on_max_ac);
 
   lv_obj_t* right = card(body, 360, CARD_H);
   lv_obj_set_style_pad_row(right, 9, LV_PART_MAIN);
@@ -546,8 +575,8 @@ void alerts_build_page(lv_obj_t* tile) {
   lv_obj_set_style_pad_row(left, 10, LV_PART_MAIN);
   caption(left, "MILITARY AIRCRAFT");
   flag_row(left, "Alert when one is near", &s_al_mil);
-  s_al_nm = stepped_slider(left, "Within", last_index(ALERT_NM_STEPS), &s_al_nm_value,
-                           on_alert_nm);
+  s_al_nm = side_slider(left, "Within", last_index(ALERT_NM_STEPS), 280, &s_al_nm_value,
+                        on_alert_nm);
   static const char* REPEAT[] = {"Once", "5 min", "15 min", "30 min", ""};
   s_al_repeat = choice_row(left, "Repeat", REPEAT, 360, on_repeat);
   divider(left);
