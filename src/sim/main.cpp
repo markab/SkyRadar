@@ -505,6 +505,15 @@ int shots(const char* dir) {
   app_ui_settings_changed();
   run_scenario(300, 330);
   shot(dir, "alert");
+  // A tap on the alert banner opens the aircraft: found by position, as a
+  // finger would, so anything lying over the banner is caught here.
+  {
+    lv_point_t at{300, 45};
+    lv_obj_t* hit = lv_indev_search_obj(lv_scr_act(), &at);
+    if (hit != nullptr) lv_event_send(hit, LV_EVENT_CLICKED, nullptr);
+    shot(dir, "alert_banner_tap");
+    app_ui_show_list();
+  }
   app_ui_select(mil);
   shot(dir, "detail_military");
 

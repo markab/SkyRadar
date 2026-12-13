@@ -1105,6 +1105,10 @@ void build(lv_obj_t* screen) {
   lv_obj_set_style_border_color(s_edge, theme::colour(theme::kAlarm), 0);
   lv_obj_set_style_border_width(s_edge, 8, 0);
   lv_obj_set_style_radius(s_edge, 36, 0);
+  // Only a frame to look at. An object takes touches unless told not to, and
+  // this one lies over the whole screen: while an alert was up it swallowed
+  // every tap, the banner's and the range buttons' included.
+  lv_obj_clear_flag(s_edge, LV_OBJ_FLAG_CLICKABLE);
   lv_obj_add_flag(s_edge, LV_OBJ_FLAG_HIDDEN);
 
   // ---- find a flight: over the whole screen, for the room a keyboard needs
