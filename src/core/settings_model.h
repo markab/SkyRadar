@@ -59,7 +59,7 @@ struct Settings {
   // Alerts.
   bool al_mil = true;
   uint16_t al_mil_nm = 25;     // 0 = anywhere on the radar
-  uint16_t al_repeat_min = 0;  // 0 = once for each aircraft
+  uint16_t al_repeat_s = 0;    // seconds; 0 = once for each aircraft
   bool al_wake = true;
   bool al_quiet = false;       // alert in the overnight hours too
   bool al_emerg = true;

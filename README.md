@@ -326,7 +326,7 @@ file somewhere else, type the whole path, for example
 | Option | What it does |
 |---|---|
 | **Military aircraft: Alert when one is near** | A banner, a red edge to the screen and the military sound when a military aircraft comes within the distance set by **Within**. Slide Within to the end for anywhere on the radar. |
-| **Repeat** | Once for each aircraft, or again every 5, 15 or 30 minutes while it stays in range. |
+| **Repeat** | Once for each aircraft, or again every 15 or 30 seconds, or 1 or 5 minutes, while it stays in range. |
 | **Emergency squawk: Alert when seen** | The same for an aircraft squawking 7500 (unlawful interference), 7600 (radio failure) or 7700 (general emergency), anywhere on the radar. |
 | **Wake the screen** | Light the screen for an alert when it is dimmed or off. |
 | **Alert in quiet hours** | Off: alerts are silent and the screen stays dark in the overnight hours. On: they sound and wake the screen regardless. |

@@ -20,7 +20,7 @@ namespace {
 constexpr uint32_t MAX_AIRCRAFT_STEPS[] = {25, 50, 100, 150, 200, 300, 500};
 // 0 at the end of the alert range is "anywhere on the radar".
 constexpr uint32_t ALERT_NM_STEPS[] = {5, 10, 15, 25, 50, 100, 0};
-constexpr uint16_t REPEAT_MIN[] = {0, 5, 15, 30};
+constexpr uint16_t REPEAT_S[] = {0, 15, 30, 60, 300};
 constexpr uint32_t POLL_STEPS[] = {2, 3, 5, 10, 15, 30, 60};
 // A floor of 0 is the ground; a ceiling of 0 is no limit.
 constexpr int32_t ALT_STEPS[] = {0, 1000, 2000, 5000, 10000, 18000, 25000, 30000, 40000};
@@ -188,8 +188,8 @@ void refresh() {
   }
   lv_label_set_text(s_al_nm_value, value);
   uint16_t repeat = 0;
-  for (uint16_t i = 0; i < 4; ++i) {
-    if (REPEAT_MIN[i] <= s_cfg.al_repeat_min) {
+  for (uint16_t i = 0; i < 5; ++i) {
+    if (REPEAT_S[i] <= s_cfg.al_repeat_s) {
       repeat = i;
     }
   }
@@ -295,10 +295,10 @@ void on_label_line(lv_event_t* /*event*/) {
 
 void on_repeat(lv_event_t* /*event*/) {
   const uint16_t picked = lv_btnmatrix_get_selected_btn(s_al_repeat);
-  if (picked > 3) {
+  if (picked > 4) {
     return;
   }
-  s_cfg.al_repeat_min = REPEAT_MIN[picked];
+  s_cfg.al_repeat_s = REPEAT_S[picked];
   save();
 }
 
@@ -577,8 +577,8 @@ void alerts_build_page(lv_obj_t* tile) {
   flag_row(left, "Alert when one is near", &s_al_mil);
   s_al_nm = side_slider(left, "Within", last_index(ALERT_NM_STEPS), 280, &s_al_nm_value,
                         on_alert_nm);
-  static const char* REPEAT[] = {"Once", "5 min", "15 min", "30 min", ""};
-  s_al_repeat = choice_row(left, "Repeat", REPEAT, 360, on_repeat);
+  static const char* REPEAT[] = {"Once", "15 s", "30 s", "1 min", "5 min", ""};
+  s_al_repeat = choice_row(left, "Repeat", REPEAT, 400, on_repeat);
   divider(left);
   flag_row(left, "Wake the screen", &s_al_wake);
   flag_row(left, "Alert in quiet hours", &s_al_quiet);

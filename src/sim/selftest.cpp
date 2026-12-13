@@ -532,12 +532,12 @@ void test_alerts() {
   e = engine.evaluate(list, st, 15000);
   check(e.kind == AlertKind::Military && e.hex == 3, "left and came back: alerts again");
 
-  st.al_repeat_min = 5;
+  st.al_repeat_s = 300;
   e = engine.evaluate(list, st, 15000 + 4 * 60000);
   check(e.kind == AlertKind::None, "repeat: not before the interval");
   e = engine.evaluate(list, st, 15000 + 5 * 60000 + 1000);
   check(e.kind == AlertKind::Military, "repeat: after the interval");
-  st.al_repeat_min = 0;
+  st.al_repeat_s = 0;
 
   list.push_back(make(4, 80, false, 7700));
   e = engine.evaluate(list, st, 400000);

@@ -47,8 +47,8 @@ AlertEvent AlertEngine::evaluate(const std::vector<Aircraft>& aircraft, const Se
       const float limit = settings.al_mil_nm == 0 ? 1e9f : static_cast<float>(settings.al_mil_nm);
       const bool inside = m->mil_inside ? ac.dist_nm <= limit * kLeaveFactor : ac.dist_nm <= limit;
       if (inside) {
-        const bool repeat_due = settings.al_repeat_min > 0 && m->mil_inside &&
-                                now_ms - m->mil_last_ms >= settings.al_repeat_min * 60000u;
+        const bool repeat_due = settings.al_repeat_s > 0 && m->mil_inside &&
+                                now_ms - m->mil_last_ms >= settings.al_repeat_s * 1000u;
         if (!m->mil_inside || repeat_due) {
           m->mil_last_ms = now_ms;
           // Nearest first when several arrive in one poll.
