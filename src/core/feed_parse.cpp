@@ -1,10 +1,39 @@
 #include "feed_parse.h"
 
+#include <stdlib.h>
 #include <string.h>
 
 #include <ArduinoJson.h>
 
+#ifdef ESP_PLATFORM
+#include "esp_heap_caps.h"
+#endif
+
 namespace {
+
+// Where a parsed reading is held. A wide range brings 500 aircraft and more,
+// and ArduinoJson keeps them in thousands of small blocks; small blocks come
+// from the internal RAM by default, which is a few hundred KB that Wi-Fi and
+// the display also live in. On the panel they go to the external RAM instead.
+class ReadingAllocator : public ArduinoJson::Allocator {
+ public:
+  void* allocate(size_t size) override {
+#ifdef ESP_PLATFORM
+    void* block = heap_caps_malloc(size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (block != nullptr) return block;
+#endif
+    return malloc(size);
+  }
+  void deallocate(void* block) override { free(block); }
+  void* reallocate(void* block, size_t size) override {
+#ifdef ESP_PLATFORM
+    void* moved = heap_caps_realloc(block, size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (moved != nullptr) return moved;
+#endif
+    return realloc(block, size);
+  }
+};
+ReadingAllocator s_reading_allocator;
 
 // Copies up to the buffer, dropping the feed's space padding ("BAW117  ").
 template <size_t N>
@@ -39,7 +68,7 @@ FeedParseResult feed_parse(const char* body, size_t length, std::vector<Aircraft
       f[field] = true;
   }
 
-  JsonDocument doc;
+  JsonDocument doc(&s_reading_allocator);
   const DeserializationError error =
       deserializeJson(doc, body, length, DeserializationOption::Filter(filter));
   if (error) return result;

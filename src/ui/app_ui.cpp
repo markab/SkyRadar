@@ -1185,7 +1185,7 @@ void app_ui_tick(uint32_t now_ms) {
     refresh_chrome();
   }
 
-  if (poll || now_ms - s_last_radar_ms >= 100) {
+  if (poll || now_ms - s_last_radar_ms >= 250) {
     s_last_radar_ms = now_ms;
     RadarState state;
     state.store = s_store;

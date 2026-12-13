@@ -664,7 +664,29 @@ void loop() {
   apply_screen_schedule();
   sound_set_quiet(in_overnight_window() || room_is_empty() || updater_wants_internal_ram());
 
+  // How long the screen work takes, said every 10 s: the worst and the average
+  // pass, and the least internal RAM there has been. A pass much over 30 ms is
+  // one a finger can feel.
+  static uint32_t perf_since = 0, perf_passes = 0, perf_worst_us = 0;
+  static uint64_t perf_total_us = 0;
+  const uint32_t pass_started = micros();
   app_ui_tick(millis());
   lv_timer_handler();
+  const uint32_t pass_us = micros() - pass_started;
+  perf_total_us += pass_us;
+  ++perf_passes;
+  if (pass_us > perf_worst_us) perf_worst_us = pass_us;
+  if (millis() - perf_since >= 10000) {
+    Serial.printf("[perf] screen pass avg %lu us, worst %lu us, %lu passes/s; internal %u B free (least ever %u)\n",
+                  static_cast<unsigned long>(perf_total_us / perf_passes),
+                  static_cast<unsigned long>(perf_worst_us),
+                  static_cast<unsigned long>(perf_passes / 10),
+                  static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL)),
+                  static_cast<unsigned>(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL)));
+    perf_since = millis();
+    perf_passes = 0;
+    perf_worst_us = 0;
+    perf_total_us = 0;
+  }
   delay(5);
 }

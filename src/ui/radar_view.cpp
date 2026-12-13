@@ -279,8 +279,66 @@ void rotate(float deg, float x, float y, float* ox, float* oy) {
   *oy = x * s + y * c;
 }
 
+// The radar picture as a list of shapes. Working out where everything goes
+// (positions, tails, which labels fit) is done once per update and written
+// here; the screen is then painted from the list. LVGL paints in strips of a
+// few lines, so the paint handler runs some thirty times for one picture, and
+// must not do the working-out each time.
+enum class Op : uint8_t { Line, Circle, Rect, Text, Poly };
+struct Cmd {
+  Op op;
+  uint8_t opa;
+  uint8_t n;          // points in a polygon; text size
+  uint8_t flags;      // line: 1 = dashed
+  lv_coord_t width;   // line or ring width; corner radius of a box
+  lv_coord_t top, bottom;
+  lv_coord_t a[4];
+  uint16_t at;        // first point, or where the text starts
+  uint32_t rgb;
+};
+constexpr int kCmdMax = 16384, kPointMax = 32768, kTextMax = 16384;
+Cmd* s_cmds = nullptr;
+lv_point_t* s_points = nullptr;
+char* s_text = nullptr;
+int s_cmd_count = 0, s_point_count = 0, s_text_len = 0;
+uint32_t s_list_hash = 0;
+
+Cmd* record(Op op, lv_coord_t top, lv_coord_t bottom) {
+  if (s_cmds == nullptr || s_cmd_count >= kCmdMax) return nullptr;
+  Cmd* c = &s_cmds[s_cmd_count++];
+  memset(c, 0, sizeof *c);
+  c->op = op;
+  c->opa = LV_OPA_COVER;
+  c->top = top;
+  c->bottom = bottom;
+  return c;
+}
+
+void record_poly(const lv_point_t* pts, uint8_t count, uint32_t rgb) {
+  if (s_points == nullptr || s_point_count + count > kPointMax) return;
+  lv_coord_t top = pts[0].y, bottom = pts[0].y;
+  for (uint8_t i = 1; i < count; ++i) {
+    if (pts[i].y < top) top = pts[i].y;
+    if (pts[i].y > bottom) bottom = pts[i].y;
+  }
+  Cmd* c = record(Op::Poly, top, bottom);
+  if (c == nullptr) return;
+  c->n = count;
+  c->at = static_cast<uint16_t>(s_point_count);
+  c->rgb = rgb;
+  memcpy(&s_points[s_point_count], pts, count * sizeof(lv_point_t));
+  s_point_count += count;
+}
+
 void draw_line(lv_draw_ctx_t* ctx, lv_coord_t x1, lv_coord_t y1, lv_coord_t x2, lv_coord_t y2,
                uint32_t rgb, lv_coord_t width, lv_opa_t opa = LV_OPA_COVER, bool dashed = false) {
+  if (ctx == nullptr) {
+    Cmd* c = record(Op::Line, static_cast<lv_coord_t>(LV_MIN(y1, y2) - width), static_cast<lv_coord_t>(LV_MAX(y1, y2) + width));
+    if (c == nullptr) return;
+    c->a[0] = x1; c->a[1] = y1; c->a[2] = x2; c->a[3] = y2;
+    c->rgb = rgb; c->width = width; c->opa = opa; c->flags = dashed ? 1 : 0;
+    return;
+  }
   lv_draw_line_dsc_t dsc;
   lv_draw_line_dsc_init(&dsc);
   dsc.color = theme::colour(rgb);
@@ -294,6 +352,13 @@ void draw_line(lv_draw_ctx_t* ctx, lv_coord_t x1, lv_coord_t y1, lv_coord_t x2, 
 
 void draw_circle(lv_draw_ctx_t* ctx, lv_coord_t x, lv_coord_t y, lv_coord_t radius, uint32_t rgb,
                  lv_coord_t width, lv_opa_t opa = LV_OPA_COVER) {
+  if (ctx == nullptr) {
+    Cmd* c = record(Op::Circle, static_cast<lv_coord_t>(y - radius - 1), static_cast<lv_coord_t>(y + radius + 1));
+    if (c == nullptr) return;
+    c->a[0] = x; c->a[1] = y; c->a[2] = radius;
+    c->rgb = rgb; c->width = width; c->opa = opa;
+    return;
+  }
   lv_draw_arc_dsc_t dsc;
   lv_draw_arc_dsc_init(&dsc);
   dsc.color = theme::colour(rgb);
@@ -304,12 +369,42 @@ void draw_circle(lv_draw_ctx_t* ctx, lv_coord_t x, lv_coord_t y, lv_coord_t radi
 }
 
 void draw_text(lv_draw_ctx_t* ctx, lv_coord_t x, lv_coord_t y, const char* text, uint32_t rgb, int px) {
+  if (ctx == nullptr) {
+    const int len = static_cast<int>(strlen(text)) + 1;
+    if (s_text == nullptr || s_text_len + len > kTextMax) return;
+    Cmd* c = record(Op::Text, y, static_cast<lv_coord_t>(y + px + 10));
+    if (c == nullptr) return;
+    c->a[0] = x; c->a[1] = y;
+    c->rgb = rgb; c->n = static_cast<uint8_t>(px);
+    c->at = static_cast<uint16_t>(s_text_len);
+    memcpy(&s_text[s_text_len], text, len);
+    s_text_len += len;
+    return;
+  }
   lv_draw_label_dsc_t dsc;
   lv_draw_label_dsc_init(&dsc);
   dsc.color = theme::colour(rgb);
   dsc.font = theme::font(px);
   lv_area_t area{x, y, static_cast<lv_coord_t>(x + 300), static_cast<lv_coord_t>(y + 40)};
   lv_draw_label(ctx, &dsc, &area, text, nullptr);
+}
+
+void draw_box(lv_draw_ctx_t* ctx, lv_coord_t x1, lv_coord_t y1, lv_coord_t x2, lv_coord_t y2, uint32_t rgb,
+              lv_coord_t radius, lv_opa_t opa = LV_OPA_COVER) {
+  if (ctx == nullptr) {
+    Cmd* c = record(Op::Rect, y1, y2);
+    if (c == nullptr) return;
+    c->a[0] = x1; c->a[1] = y1; c->a[2] = x2; c->a[3] = y2;
+    c->rgb = rgb; c->width = radius; c->opa = opa;
+    return;
+  }
+  lv_draw_rect_dsc_t dsc;
+  lv_draw_rect_dsc_init(&dsc);
+  dsc.bg_color = theme::colour(rgb);
+  dsc.bg_opa = opa;
+  dsc.radius = radius;
+  lv_area_t area{x1, y1, x2, y2};
+  lv_draw_rect(ctx, &dsc, &area);
 }
 
 void fill_triangle(lv_draw_ctx_t* ctx, lv_coord_t cx, lv_coord_t cy, float track, float scale,
@@ -324,6 +419,7 @@ void fill_triangle(lv_draw_ctx_t* ctx, lv_coord_t cx, lv_coord_t cy, float track
     out[i].x = static_cast<lv_coord_t>(cx + lroundf(x));
     out[i].y = static_cast<lv_coord_t>(cy + lroundf(y));
   }
+  if (ctx == nullptr) { record_poly(out, 3, rgb); return; }
   lv_draw_triangle(ctx, &dsc, out);
 }
 
@@ -358,7 +454,8 @@ void draw_shape(lv_draw_ctx_t* ctx, lv_coord_t cx, lv_coord_t cy, const Aircraft
         out[i].x = static_cast<lv_coord_t>(cx + lroundf(x));
         out[i].y = static_cast<lv_coord_t>(cy + lroundf(y));
       }
-      lv_draw_polygon(ctx, &dsc, out, piece.count);
+      if (ctx == nullptr) record_poly(out, piece.count, rgb);
+      else lv_draw_polygon(ctx, &dsc, out, piece.count);
     }
   }
 }
@@ -407,14 +504,8 @@ void map_tag(lv_draw_ctx_t* ctx, lv_coord_t x, lv_coord_t y, const char* text, u
   if (text == nullptr || text[0] == '\0') return;
   lv_point_t size;
   lv_txt_get_size(&size, text, theme::font(px), 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-  lv_draw_rect_dsc_t back;
-  lv_draw_rect_dsc_init(&back);
-  back.bg_color = theme::colour(theme::kBg);
-  back.bg_opa = LV_OPA_70;
-  back.radius = 4;
-  lv_area_t area{static_cast<lv_coord_t>(x - 3), y, static_cast<lv_coord_t>(x + size.x + 3),
-                 static_cast<lv_coord_t>(y + size.y)};
-  lv_draw_rect(ctx, &back, &area);
+  draw_box(ctx, static_cast<lv_coord_t>(x - 3), y, static_cast<lv_coord_t>(x + size.x + 3),
+           static_cast<lv_coord_t>(y + size.y), theme::kBg, 4, LV_OPA_70);
   draw_text(ctx, x, y, text, rgb, px);
 }
 
@@ -423,12 +514,6 @@ void map_draw(lv_draw_ctx_t* ctx, lv_coord_t ox, lv_coord_t oy, const geo::Proje
   const FlightFollow* follow = s_state.follow;
   s_hit_count = 0;
   if (follow == nullptr || !follow->has_aircraft()) return;
-
-  const lv_area_t* old_clip = ctx->clip_area;
-  lv_area_t clip;
-  lv_area_t scope{ox, oy, static_cast<lv_coord_t>(ox + kScopeSize - 1), static_cast<lv_coord_t>(oy + kScopeSize - 1)};
-  if (!_lv_area_intersect(&clip, old_clip, &scope)) return;
-  ctx->clip_area = &clip;
 
   // A point on the screen, and whether it is near enough to be drawn to.
   auto place = [&](geo::LatLon at, lv_coord_t* x, lv_coord_t* y) {
@@ -541,32 +626,27 @@ void map_draw(lv_draw_ctx_t* ctx, lv_coord_t ox, lv_coord_t oy, const geo::Proje
   radar_draw_glyph(ctx, ax, ay, shown, 1.3f);
   map_tag(ctx, ax + 22, ay - 26, ac.label(), theme::kText, 18);
   if (guessed) map_tag(ctx, ax + 22, ay - 6, "estimated", theme::kWarning, 14);
-
-  ctx->clip_area = old_clip;
 }
+
 bool overlaps(const Box& a, const Box& b) {
   return a.x1 < b.x2 && b.x1 < a.x2 && a.y1 < b.y2 && b.y1 < a.y2;
 }
 
-void overlay_draw(lv_event_t* e) {
-  lv_obj_t* obj = lv_event_get_target(e);
-  lv_draw_ctx_t* ctx = lv_event_get_draw_ctx(e);
+// Works the whole picture out, into the list. Everything is placed as if the
+// scope's corner were at 0,0; painting moves it to where the scope is.
+void build_list() {
+  s_cmd_count = s_point_count = s_text_len = 0;
+  s_hit_count = 0;
   if (!s_state.store || !s_state.settings) return;
+  lv_draw_ctx_t* const ctx = nullptr;   // a null context records
   const Settings& st = *s_state.settings;
-  const lv_coord_t ox = obj->coords.x1, oy = obj->coords.y1;
+  const lv_coord_t ox = 0, oy = 0;
   const geo::Projection proj = projection(s_state.range_nm);
   const uint32_t now = s_state.now_ms;
   if (s_map) {
     map_draw(ctx, ox, oy, proj, now);
     return;
   }
-
-  // Keep everything inside the outer ring: beyond it the feed was not asked.
-  const lv_area_t* old_clip = ctx->clip_area;
-  lv_area_t clip;
-  lv_area_t scope{ox, oy, static_cast<lv_coord_t>(ox + kScopeSize - 1), static_cast<lv_coord_t>(oy + kScopeSize - 1)};
-  if (!_lv_area_intersect(&clip, old_clip, &scope)) return;
-  ctx->clip_area = &clip;
 
   // The military alert distance, while an alert is up.
   if (s_state.show_alert_ring && st.al_mil_nm > 0 && st.al_mil_nm <= s_state.range_nm) {
@@ -722,12 +802,8 @@ void overlay_draw(lv_event_t* e) {
       const lv_coord_t lx = box.x1 + 2, ly = box.y1 + 1;
       draw_text(ctx, lx, ly, ac.label(), theme::kText, 14);
       if (ac.military) {
-        lv_draw_rect_dsc_t tag;
-        lv_draw_rect_dsc_init(&tag);
-        tag.bg_color = theme::colour(theme::kMilitary);
-        tag.radius = 4;
-        lv_area_t area{static_cast<lv_coord_t>(lx + s1.x + 5), ly, static_cast<lv_coord_t>(lx + s1.x + 37), static_cast<lv_coord_t>(ly + 16)};
-        lv_draw_rect(ctx, &tag, &area);
+        draw_box(ctx, static_cast<lv_coord_t>(lx + s1.x + 5), ly, static_cast<lv_coord_t>(lx + s1.x + 37),
+                 static_cast<lv_coord_t>(ly + 16), theme::kMilitary, 4);
         draw_text(ctx, lx + s1.x + 8, ly, "MIL", 0x000000, 14);
       }
       draw_text(ctx, lx, ly + 17, level, theme::kMuted, 14);
@@ -740,7 +816,57 @@ void overlay_draw(lv_event_t* e) {
       }
     }
   }
+}
 
+uint32_t fnv(uint32_t h, const void* data, size_t bytes) {
+  const uint8_t* p = static_cast<const uint8_t*>(data);
+  for (size_t i = 0; i < bytes; ++i) h = (h ^ p[i]) * 16777619u;
+  return h;
+}
+
+// Paints the part of the list that falls in the strip being drawn.
+void overlay_draw(lv_event_t* e) {
+  lv_obj_t* obj = lv_event_get_target(e);
+  lv_draw_ctx_t* ctx = lv_event_get_draw_ctx(e);
+  const lv_coord_t ox = obj->coords.x1, oy = obj->coords.y1;
+  // Keep everything inside the scope.
+  const lv_area_t* old_clip = ctx->clip_area;
+  lv_area_t clip;
+  lv_area_t scope{ox, oy, static_cast<lv_coord_t>(ox + kScopeSize - 1), static_cast<lv_coord_t>(oy + kScopeSize - 1)};
+  if (!_lv_area_intersect(&clip, old_clip, &scope)) return;
+  ctx->clip_area = &clip;
+  const lv_coord_t top = clip.y1 - oy, bottom = clip.y2 - oy;
+  for (int i = 0; i < s_cmd_count; ++i) {
+    const Cmd& c = s_cmds[i];
+    if (c.bottom < top || c.top > bottom) continue;
+    const lv_coord_t x = c.a[0] + ox, y = c.a[1] + oy;
+    switch (c.op) {
+      case Op::Line:
+        draw_line(ctx, x, y, c.a[2] + ox, c.a[3] + oy, c.rgb, c.width, c.opa, c.flags & 1);
+        break;
+      case Op::Circle:
+        draw_circle(ctx, x, y, c.a[2], c.rgb, c.width, c.opa);
+        break;
+      case Op::Rect:
+        draw_box(ctx, x, y, c.a[2] + ox, c.a[3] + oy, c.rgb, c.width, c.opa);
+        break;
+      case Op::Text:
+        draw_text(ctx, x, y, &s_text[c.at], c.rgb, c.n);
+        break;
+      case Op::Poly: {
+        lv_point_t pts[10];
+        for (uint8_t k = 0; k < c.n; ++k) {
+          pts[k].x = s_points[c.at + k].x + ox;
+          pts[k].y = s_points[c.at + k].y + oy;
+        }
+        lv_draw_rect_dsc_t dsc;
+        lv_draw_rect_dsc_init(&dsc);
+        dsc.bg_color = theme::colour(c.rgb);
+        lv_draw_polygon(ctx, &dsc, pts, c.n);
+        break;
+      }
+    }
+  }
   ctx->clip_area = old_clip;
 }
 
@@ -771,6 +897,10 @@ lv_obj_t* radar_view_create(lv_obj_t* parent, RadarTapHandler on_tap) {
   // Outside LVGL's pool: 720 KB that never moves. On the panel malloc() of
   // this size comes from PSRAM.
   s_canvas_buf = static_cast<lv_color_t*>(malloc(bytes));
+  // The list of shapes, likewise.
+  s_cmds = static_cast<Cmd*>(malloc(sizeof(Cmd) * kCmdMax));
+  s_points = static_cast<lv_point_t*>(malloc(sizeof(lv_point_t) * kPointMax));
+  s_text = static_cast<char*>(malloc(kTextMax));
   s_canvas = lv_canvas_create(parent);
   lv_canvas_set_buffer(s_canvas, s_canvas_buf, kScopeSize, kScopeSize, LV_IMG_CF_TRUE_COLOR);
   lv_canvas_fill_bg(s_canvas, theme::colour(theme::kBg), LV_OPA_COVER);
@@ -806,9 +936,19 @@ void radar_view_update(const RadarState& state) {
   const uint8_t layers = (st.show_rings ? 1 : 0) | (st.show_coast ? 2 : 0) | (st.show_borders ? 4 : 0) |
                          (st.show_airports ? 8 : 0);
   const BackgroundKey key{state.range_nm, home.lat, home.lon, layers, static_cast<uint8_t>(st.units), map};
+  bool changed = false;
   if (!(key == s_drawn)) {
     s_drawn = key;
     draw_background();
+    changed = true;
   }
-  lv_obj_invalidate(s_overlay);
+  // Repaint only when the picture differs: zoomed out, aircraft move less than
+  // a pixel between looks, and most looks find nothing to do.
+  build_list();
+  uint32_t hash = fnv(2166136261u, s_cmds, sizeof(Cmd) * s_cmd_count);
+  hash = fnv(hash, s_points, sizeof(lv_point_t) * s_point_count);
+  hash = fnv(hash, s_text, s_text_len);
+  if (hash != s_list_hash) changed = true;
+  s_list_hash = hash;
+  if (changed) lv_obj_invalidate(s_overlay);
 }
