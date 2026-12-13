@@ -2,6 +2,7 @@
 
 #include <Arduino.h>
 #include <ESP_I2S.h>
+#include <Wire.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/queue.h>
 #include <freertos/task.h>
@@ -52,6 +53,44 @@ I2SClass s_i2s;
 QueueHandle_t s_queue = nullptr;
 volatile bool s_quiet = false;
 bool s_amp_on = false;
+
+bool codec_answers() {
+  Wire.beginTransmission(PUCK_CODEC_ES8311_ADDR);
+  return Wire.endTransmission() == 0;
+}
+
+#if defined(BOARD_CROWPANEL_90_V2)
+// The ES8311 as a playback-only I2S slave: 16-bit, clocked from MCLK at 256
+// times the sample rate (4.096 MHz at 16 kHz), 0 dB. The values and their order
+// are the ones Espressif's esp_codec_dev (Apache-2.0) writes for that case.
+// Never run on a board.
+bool codec_begin() {
+  static const uint8_t SETUP[][2] = {
+      {0x44, 0x08}, {0x44, 0x08},  // twice: the first write after power-up can be lost
+      {0x01, 0x30}, {0x02, 0x00}, {0x03, 0x10}, {0x16, 0x24}, {0x04, 0x10}, {0x05, 0x00},
+      {0x0B, 0x00}, {0x0C, 0x00}, {0x10, 0x1F}, {0x11, 0x7F},
+      {0x00, 0x80},                // running, clocks taken from the P4
+      {0x01, 0x3F},                // every clock on, MCLK from its pin
+      {0x06, 0x03}, {0x13, 0x10}, {0x1B, 0x0A}, {0x1C, 0x6A}, {0x44, 0x08},
+      {0x09, 0x0C}, {0x0A, 0x4C},  // 16-bit I2S in; the microphone side muted
+      {0x02, 0x00}, {0x05, 0x00}, {0x03, 0x10}, {0x04, 0x20},  // dividers for MCLK = 256 fs
+      {0x07, 0x00}, {0x08, 0xFF}, {0x06, 0x03},
+      {0x17, 0xBF}, {0x0E, 0x02}, {0x12, 0x00}, {0x14, 0x1A}, {0x0D, 0x01}, {0x15, 0x40},
+      {0x37, 0x08}, {0x45, 0x00},
+      {0x32, 0xBF},                // 0 dB: the volume setting scales the samples
+      {0x31, 0x00},                // not muted
+  };
+  for (const uint8_t* step : SETUP) {
+    Wire.beginTransmission(PUCK_CODEC_ES8311_ADDR);
+    Wire.write(step[0]);
+    Wire.write(step[1]);
+    if (Wire.endTransmission() != 0) {
+      return false;
+    }
+  }
+  return true;
+}
+#endif
 
 void amp(bool on) {
   const bool high = on ? PUCK_SPEAKER_AMP_ON_LEVEL : !PUCK_SPEAKER_AMP_ON_LEVEL;
@@ -163,12 +202,30 @@ void enqueue(uint8_t cue) {
 void sound_begin() {
   pinMode(PUCK_SPEAKER_AMP_EN, OUTPUT);
   amp(false);
+  // Wire is already up (main.cpp), and this runs before any other task uses it.
+#if defined(BOARD_CROWPANEL_90_V2)
+  s_i2s.setPins(PUCK_SPEAKER_BCLK, PUCK_SPEAKER_LRCLK, PUCK_SPEAKER_DOUT, -1, PUCK_SPEAKER_MCLK);
+#else
+  if (codec_answers()) {
+    Serial.println("[sound] an ES8311 codec answers: this is a V2.0 board running the V1.x "
+                   "firmware. It stays silent; install the V2.0 build");
+  }
   s_i2s.setPins(PUCK_SPEAKER_BCLK, PUCK_SPEAKER_LRCLK, PUCK_SPEAKER_DOUT);
+#endif
   if (!s_i2s.begin(I2S_MODE_STD, PUCK_SPEAKER_RATE, I2S_DATA_BIT_WIDTH_16BIT,
                    I2S_SLOT_MODE_STEREO, I2S_STD_SLOT_BOTH)) {
     Serial.println("[sound] I2S would not start; the panel stays silent");
     return;
   }
+#if defined(BOARD_CROWPANEL_90_V2)
+  // After I2S, so the codec has its clocks while it is set up.
+  if (!codec_begin()) {
+    Serial.println(codec_answers() ? "[sound] the ES8311 codec refused its set-up; the panel stays silent"
+                                   : "[sound] no ES8311 codec at 0x18: is this a V1.x board? Install the "
+                                     "V1.x build. The panel stays silent");
+    return;
+  }
+#endif
   s_queue = xQueueCreate(4, sizeof(uint8_t));
   // Above the LVGL loop on its core, so a busy frame cannot starve the DMA and
   // break a note up; it spends nearly all its time blocked on the queue or on

@@ -1,5 +1,5 @@
 // Every pin and tunable for the Elecrow CrowPanel Advanced 9" ESP32-P4 HMI,
-// hardware revisions V1.1 to V1.3.
+// hardware revisions V1.1 to V1.3 and, with BOARD_CROWPANEL_90_V2 defined, V2.0.
 //
 // Adapted from SigenStorPanel's board_crowpanel_101.h (see UPSTREAM.md). The
 // PUCK_ prefix is kept on purpose: the device and sim code carried over from
@@ -10,9 +10,15 @@
 // ESP32-P4 with 16 MB flash and hex PSRAM, WiFi through an ESP32-C6 over SDIO.
 //
 // NOTHING HERE HAS BEEN SEEN ON THE 9" BOARD YET. docs/BRINGUP.md is the
-// checklist that proves each value. A V2.0 board (chip revision 3, ES8311
-// codec in front of the amplifier) needs its own profile: see
-// docs/board_crowpanel_90.h.draft.
+// checklist that proves each value.
+//
+// V2.0 (the `panel-v2` build) differs in two things that matter here. Its P4 is
+// silicon revision 3, which takes a different toolchain target (board =
+// esp32-p4_r3 in platformio.ini) and so a different image. And its speakers are
+// fed through an ES8311 codec that needs a master clock and setting up over
+// I2C. Elecrow's V2.0 schematic shows every other net this file names (display,
+// backlight, touch, I2C, the C6's SDIO and reset, UART1, GPIO30 to the
+// amplifier) on the same pins as V1.2.
 #pragma once
 
 #include <lvgl.h>
@@ -22,8 +28,13 @@
 
 // Names the OTA manifest directory on Pages and is checked against the
 // manifest's "board" field before an update is installed (updater.cpp).
+#if defined(BOARD_CROWPANEL_90_V2)
+#define PUCK_BOARD_SLUG "panel-9-v2"
+#define PUCK_BOARD_NAME "Elecrow CrowPanel Advanced 9 ESP32-P4 V2.0"
+#else
 #define PUCK_BOARD_SLUG "panel-9"
 #define PUCK_BOARD_NAME "Elecrow CrowPanel Advanced 9 ESP32-P4"
+#endif
 
 static constexpr bool PUCK_DISPLAY_ROUND = false;
 
@@ -167,6 +178,17 @@ static constexpr int8_t PUCK_SPEAKER_LRCLK = 21;
 static constexpr int8_t PUCK_SPEAKER_DOUT = 23;
 static constexpr int8_t PUCK_SPEAKER_AMP_EN = 30;
 static constexpr bool PUCK_SPEAKER_AMP_ON_LEVEL = false;  // LOW enables
+// V2.0: the same three I2S pins go to an ES8311 codec (I2C 0x18: its CE pin is
+// tied to ground), which wants a master clock, and its output to an NS4263B
+// amplifier whose shutdown pin is on the same GPIO30. The two NS4168s are not
+// fitted. TODO(confirm on hardware): that LOW still switches the amplifier on.
+// The address is named in both builds so the V1.x one can notice a V2.0 board.
+static constexpr uint8_t PUCK_CODEC_ES8311_ADDR = 0x18;
+#if defined(BOARD_CROWPANEL_90_V2)
+static constexpr int8_t PUCK_SPEAKER_MCLK = 24;
+#else
+static constexpr int8_t PUCK_SPEAKER_MCLK = -1;
+#endif
 static constexpr uint32_t PUCK_SPEAKER_RATE = 16000;
 // Keeps the amp on this long after a sound, so a run of taps does not switch it
 // on and off (and pop) for each one.
