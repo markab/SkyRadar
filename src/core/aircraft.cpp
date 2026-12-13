@@ -64,11 +64,14 @@ void AircraftStore::apply(const std::vector<AircraftFix>& fixes, uint32_t now_ms
     memcpy(type, ac->type, sizeof type);
     memcpy(desc, ac->desc, sizeof desc);
     memcpy(flight, ac->flight, sizeof flight);
+    char category[sizeof ac->category];
+    memcpy(category, ac->category, sizeof category);
     static_cast<AircraftFix&>(*ac) = fix;
     if (!ac->reg[0]) memcpy(ac->reg, reg, sizeof reg);
     if (!ac->type[0]) memcpy(ac->type, type, sizeof type);
     if (!ac->desc[0]) memcpy(ac->desc, desc, sizeof desc);
     if (!ac->flight[0]) memcpy(ac->flight, flight, sizeof flight);
+    if (!ac->category[0]) memcpy(ac->category, category, sizeof category);
 
     const uint32_t age_ms = static_cast<uint32_t>(fix.seen_pos < 0 ? 0 : fix.seen_pos * 1000.0f);
     ac->fix_ms = now_ms - (age_ms > 60000 ? 60000 : age_ms);

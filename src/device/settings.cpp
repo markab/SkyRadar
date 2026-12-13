@@ -44,6 +44,7 @@ void each_field(Store& io, Settings& s) {
   io.flag("show_borders", s.show_borders);
   io.flag("show_airports", s.show_airports);
   io.flag("show_labels", s.show_labels);
+  io.flag("sym_type", s.symbols_by_type);
   io.flag("show_ground", s.show_ground);
   io.as_u8("trails", s.trails);
   io.as_u8("label_line", s.label_line);

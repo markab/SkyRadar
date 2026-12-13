@@ -59,6 +59,7 @@ void on_settings(const Settings& from) {
   st.show_borders = from.show_borders;
   st.show_airports = from.show_airports;
   st.show_labels = from.show_labels;
+  st.symbols_by_type = from.symbols_by_type;
   st.show_ground = from.show_ground;
   st.mil_only = from.mil_only;
   st.al_mil = from.al_mil;

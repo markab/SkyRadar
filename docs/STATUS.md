@@ -84,6 +84,14 @@ send `dbFlags`, which the military alert rests on; adsb.fi also sends the long t
   - While a flight is followed the aircraft near home are **not** read, so there are no
     military or emergency alerts until following stops.
   - Nothing is remembered across a restart.
+- **Symbols by type** (not in the plan; added at the owner's request). A switch on the Radar
+  page, off by default, draws an outline for the kind of aircraft in place of the dart:
+  narrow-body, wide-body and four-engine jets, small jets, turboprops, light aircraft,
+  gliders, helicopters, fast jets, military transports, balloons and ground vehicles. The
+  kind comes from the type the feed gives and, failing that, the category the aircraft
+  sends; one that is neither keeps the dart. The outlines are our own, in
+  `src/core/symbols.cpp`. Each is several filled pieces where the dart is two, so how a
+  full sky of them draws on the panel is to be seen there.
 - **The sweep is not built**, and its switch is not shown.
 - **Time zone** is chosen from a short list with a stepper on the Data page, not from a
   scrolling list on the Display page.

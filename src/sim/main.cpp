@@ -486,6 +486,18 @@ int shots(const char* dir) {
   app_ui_settings_changed();
   shot(dir, "main_250nm");
 
+  // The same sky with an outline for each kind of aircraft.
+  s_settings.range_nm = 50;
+  s_settings.symbols_by_type = true;
+  s_settings.label_line = LabelLine::Type;
+  app_ui_settings_changed();
+  settle(3);
+  shot(dir, "main_symbols");
+  s_settings.symbols_by_type = false;
+  s_settings.label_line = LabelLine::Level;
+  s_settings.range_nm = 250;
+  app_ui_settings_changed();
+
   // Finding a flight and following it across the Atlantic.
   app_ui_open_search();
   for (const char* key : {"B", "A", "1", "1", "7"}) app_ui_search_key(key);
@@ -581,6 +593,7 @@ int main(int argc, char** argv) {
     else if (!strcmp(argv[i], "--map") && i + 1 < argc) follow_zoom = atoi(argv[++i]);
     else if (!strcmp(argv[i], "--range") && i + 1 < argc) s_settings.range_nm = static_cast<uint16_t>(atoi(argv[++i]));
     else if (!strcmp(argv[i], "--types")) s_settings.label_line = LabelLine::Type;
+    else if (!strcmp(argv[i], "--symbols")) s_settings.symbols_by_type = true;
     else if (!strcmp(argv[i], "--live") && i + 1 < argc) {
       s_live = true;
       if (sscanf(argv[++i], "%lf,%lf", &s_settings.home_lat, &s_settings.home_lon) != 2) {

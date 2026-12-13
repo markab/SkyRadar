@@ -20,6 +20,7 @@ struct AircraftFix {
   char reg[12] = "";      // registration ("r")
   char type[6] = "";      // ICAO type ("t")
   char desc[40] = "";     // long type name ("desc"), adsb.fi only
+  char category[3] = "";  // what the aircraft says it is ("A3" large, "A7" helicopter)
   double lat = 0, lon = 0;
   bool has_pos = false;
   int32_t alt_ft = kAltUnknown;

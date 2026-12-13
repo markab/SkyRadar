@@ -47,6 +47,7 @@ struct Settings {
   bool show_labels = true;
   LabelLine label_line = LabelLine::Level;
   bool show_ground = true;
+  bool symbols_by_type = false;   // an outline for the kind of aircraft, not the plain dart
   Trails trails = Trails::Short;
   int32_t alt_min_ft = 0;      // 0 = no lower limit
   int32_t alt_max_ft = 0;      // 0 = no upper limit

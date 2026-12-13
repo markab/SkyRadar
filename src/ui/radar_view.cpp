@@ -7,6 +7,7 @@
 
 #include "core/basemap.h"
 #include "core/format.h"
+#include "core/symbols.h"
 #include "theme.h"
 
 namespace {
@@ -337,11 +338,46 @@ uint16_t radar_ring_step(uint16_t range_nm) {
   return 50;
 }
 
+namespace {
+
+// An outline from the table: each convex piece turned to the heading and filled.
+void draw_shape(lv_draw_ctx_t* ctx, lv_coord_t cx, lv_coord_t cy, const AircraftShapeDef& def, float track,
+                float scale, uint32_t rgb) {
+  lv_draw_rect_dsc_t dsc;
+  lv_draw_rect_dsc_init(&dsc);
+  dsc.bg_color = theme::colour(rgb);
+  const float turn = def.fixed ? 0 : track;
+  const float s = scale * def.size;
+  for (uint8_t p = 0; p < def.count; ++p) {
+    const ShapePiece& piece = def.pieces[p];
+    for (int side = 0; side < (piece.mirror ? 2 : 1); ++side) {
+      lv_point_t out[10];
+      for (uint8_t i = 0; i < piece.count; ++i) {
+        float x, y;
+        rotate(turn, (side ? -piece.pts[i][0] : piece.pts[i][0]) * s, piece.pts[i][1] * s, &x, &y);
+        out[i].x = static_cast<lv_coord_t>(cx + lroundf(x));
+        out[i].y = static_cast<lv_coord_t>(cy + lroundf(y));
+      }
+      lv_draw_polygon(ctx, &dsc, out, piece.count);
+    }
+  }
+}
+
+}  // namespace
+
 void radar_draw_glyph(lv_draw_ctx_t* ctx, lv_coord_t x, lv_coord_t y, const Aircraft& ac, float scale) {
   const uint32_t rgb = aircraft_colour(ac);
   const float track = ac.track < 0 ? 0 : ac.track;
   if (ac.emergency()) draw_circle(ctx, x, y, static_cast<lv_coord_t>(17 * scale), theme::kEmergency, 2);
-  if (ac.military) {
+  const AircraftShape shape = s_state.settings != nullptr && s_state.settings->symbols_by_type
+                                  ? aircraft_shape(ac.type, ac.category) : AircraftShape::Unknown;
+  const AircraftShapeDef& def = aircraft_shape_def(shape);
+  // Things that hover or drift are drawn whichever way they face; anything else
+  // with no heading known stays a dot, so no outline points the wrong way.
+  const bool any_heading = def.fixed || shape == AircraftShape::Helicopter;
+  if (shape != AircraftShape::Unknown && (ac.track >= 0 || any_heading)) {
+    draw_shape(ctx, x, y, def, track, (ac.on_ground && !def.fixed ? 0.75f : 0.95f) * scale, rgb);
+  } else if (ac.military) {
     // A broad delta: a different shape, not only a different colour.
     static const float delta[3][2] = {{0, -12}, {11, 9}, {-11, 9}};
     fill_triangle(ctx, x, y, track, scale, delta, rgb);

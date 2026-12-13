@@ -13,6 +13,7 @@
 #include "core/feed_plan.h"
 #include "core/lookup.h"
 #include "core/photo.h"
+#include "core/symbols.h"
 #include "core/follow.h"
 #include "core/format.h"
 #include "core/geo.h"
@@ -334,6 +335,47 @@ void test_follow() {
   check(follow.state(0) == FlightFollow::State::Off && !follow.has_aircraft(), "stopping forgets the flight");
 }
 
+void test_symbols() {
+  struct { const char* type; const char* category; AircraftShape want; } cases[] = {
+      {"A320", "A3", AircraftShape::Narrow},   {"B38M", "", AircraftShape::Narrow},    {"A319", "", AircraftShape::Narrow},
+      {"B752", "", AircraftShape::Narrow},     {"B463", "", AircraftShape::Narrow},    {"SU95", "", AircraftShape::Narrow},
+      {"B77W", "A5", AircraftShape::Wide},     {"A306", "", AircraftShape::Wide},      {"A310", "", AircraftShape::Wide},
+      {"B744", "A5", AircraftShape::Heavy},    {"A388", "", AircraftShape::Heavy},
+      {"C56X", "A2", AircraftShape::SmallJet}, {"E145", "", AircraftShape::SmallJet},  {"H25B", "", AircraftShape::SmallJet},
+      {"AT76", "", AircraftShape::Turboprop},  {"DH8D", "", AircraftShape::Turboprop},
+      {"C172", "", AircraftShape::Light},      {"PA28", "A1", AircraftShape::Light},   {"PC12", "A1", AircraftShape::Light},
+      {"EC35", "A7", AircraftShape::Helicopter}, {"AS50", "", AircraftShape::Helicopter}, {"A109", "", AircraftShape::Helicopter},
+      {"H145", "", AircraftShape::Helicopter},
+      {"ASK2", "B1", AircraftShape::Glider},   {"", "B1", AircraftShape::Glider},
+      {"BALL", "", AircraftShape::Balloon},    {"", "B2", AircraftShape::Balloon},
+      {"EUFI", "", AircraftShape::FastJet},    {"A10", "", AircraftShape::FastJet},    {"SU27", "", AircraftShape::FastJet},
+      {"A400", "", AircraftShape::Transport},  {"C17", "", AircraftShape::Transport},  {"C130", "", AircraftShape::Transport},
+      {"GND", "C2", AircraftShape::Vehicle},   {"", "C1", AircraftShape::Vehicle},
+      {"", "A3", AircraftShape::Narrow},       {"", "A5", AircraftShape::Wide},        {"", "A7", AircraftShape::Helicopter},
+      {"", "", AircraftShape::Unknown},        {"ZZZZ", "", AircraftShape::Unknown},   {"ZZZZ", "A1", AircraftShape::Light},
+  };
+  int wrong = 0;
+  for (const auto& c : cases) {
+    if (aircraft_shape(c.type, c.category) != c.want) {
+      ++wrong;
+      printf("      '%s' '%s' gave shape %d\n", c.type, c.category, static_cast<int>(aircraft_shape(c.type, c.category)));
+    }
+  }
+  check(wrong == 0, "aircraft types and categories map to the right outline");
+  check(aircraft_shape(nullptr, nullptr) == AircraftShape::Unknown, "no type and no category is the plain dart");
+  bool sound = true;
+  for (int i = 1; i <= static_cast<int>(AircraftShape::Vehicle); ++i) {
+    const AircraftShapeDef& def = aircraft_shape_def(static_cast<AircraftShape>(i));
+    sound = sound && def.pieces != nullptr && def.count > 0;
+    for (int p = 0; sound && p < def.count; ++p) sound = def.pieces[p].count >= 3 && def.pieces[p].count <= 10;
+  }
+  check(sound && aircraft_shape_def(AircraftShape::Unknown).count == 0, "every outline has pieces to draw");
+  const char* body = "{\"ac\":[{\"hex\":\"406b11\",\"t\":\"EC35\",\"category\":\"A7\",\"lat\":51.0,\"lon\":-1.0}]}";
+  std::vector<AircraftFix> fixes;
+  check(feed_parse(body, strlen(body), &fixes).ok && fixes.size() == 1 && !strcmp(fixes[0].category, "A7"),
+        "the feed's category is kept");
+}
+
 void test_store() {
   AircraftStore store;
   const geo::LatLon home{51.28, -0.78};
@@ -459,6 +501,7 @@ int selftest_run() {
   test_feed_plan();
   test_photo();
   test_follow();
+  test_symbols();
   test_store();
   test_alerts();
   test_format();

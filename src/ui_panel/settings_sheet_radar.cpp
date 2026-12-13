@@ -48,6 +48,7 @@ lv_obj_t* s_show_coast = nullptr;
 lv_obj_t* s_show_borders = nullptr;
 lv_obj_t* s_show_airports = nullptr;
 lv_obj_t* s_show_labels = nullptr;
+lv_obj_t* s_symbols = nullptr;
 lv_obj_t* s_show_ground = nullptr;
 lv_obj_t* s_mil_only = nullptr;
 
@@ -80,6 +81,7 @@ struct Flag {
 const Flag FLAGS[] = {
     {&s_show_rings, &Settings::show_rings},     {&s_show_coast, &Settings::show_coast},
     {&s_show_borders, &Settings::show_borders}, {&s_show_airports, &Settings::show_airports},
+    {&s_symbols, &Settings::symbols_by_type},
     {&s_show_labels, &Settings::show_labels},   {&s_show_ground, &Settings::show_ground},
     {&s_mil_only, &Settings::mil_only},         {&s_al_mil, &Settings::al_mil},
     {&s_al_wake, &Settings::al_wake},           {&s_al_quiet, &Settings::al_quiet},
@@ -516,6 +518,7 @@ void radar_build_page(lv_obj_t* tile) {
   flag_row(right, "Labels", &s_show_labels);
   flag_row(right, "On the ground", &s_show_ground);
   divider(right);
+  flag_row(right, "Symbols by type", &s_symbols);
   flag_row(right, "Military only", &s_mil_only);
 }
 

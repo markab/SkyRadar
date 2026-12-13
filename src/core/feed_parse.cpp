@@ -33,7 +33,7 @@ FeedParseResult feed_parse(const char* body, size_t length, std::vector<Aircraft
   filter["now"] = true;
   for (const char* key : {"ac", "aircraft"}) {
     JsonObject f = filter[key][0].to<JsonObject>();
-    for (const char* field : {"hex", "flight", "r", "t", "desc", "lat", "lon", "alt_baro", "alt_geom",
+    for (const char* field : {"hex", "flight", "r", "t", "desc", "category", "lat", "lon", "alt_baro", "alt_geom",
                               "track", "true_heading", "gs", "baro_rate", "geom_rate", "squawk",
                               "dbFlags", "seen_pos"})
       f[field] = true;
@@ -67,6 +67,7 @@ FeedParseResult feed_parse(const char* body, size_t length, std::vector<Aircraft
     copy_trimmed(fix.reg, entry["r"] | "");
     copy_trimmed(fix.type, entry["t"] | "");
     copy_trimmed(fix.desc, entry["desc"] | "");
+    copy_trimmed(fix.category, entry["category"] | "");
 
     // alt_baro is a number, or the string "ground".
     JsonVariantConst alt = entry["alt_baro"];
