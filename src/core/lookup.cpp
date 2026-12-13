@@ -103,6 +103,20 @@ LookupInfo lookup_parse(const char* body, size_t length) {
     }
     read_airport(route["origin"], info.from_code, info.from_name);
     read_airport(route["destination"], info.to_code, info.to_name);
+    copy_text(info.callsign_icao, route["callsign_icao"] | "");
+    JsonVariantConst lat = route["origin"]["latitude"], lon = route["origin"]["longitude"];
+    if (lat.is<double>() && lon.is<double>()) {
+      info.has_from = true;
+      info.from_lat = lat.as<float>();
+      info.from_lon = lon.as<float>();
+    }
+    lat = route["destination"]["latitude"];
+    lon = route["destination"]["longitude"];
+    if (lat.is<double>() && lon.is<double>()) {
+      info.has_to = true;
+      info.to_lat = lat.as<float>();
+      info.to_lon = lon.as<float>();
+    }
   }
   if (info.operator_name[0] != '\0' || info.type_name[0] != '\0' || info.from_code[0] != '\0') {
     info.state = LookupInfo::kReady;

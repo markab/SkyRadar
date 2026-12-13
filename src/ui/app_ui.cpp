@@ -15,7 +15,7 @@ namespace {
 using theme::kPanelW;
 using theme::kPanelX;
 
-enum class Mode : uint8_t { List, Detail, Tracking };
+enum class Mode : uint8_t { List, Detail, Tracking, Follow };
 
 AircraftStore* s_store = nullptr;
 Settings* s_settings = nullptr;
@@ -30,6 +30,13 @@ uint32_t s_now = 0;
 uint32_t s_last_radar_ms = 0, s_last_panel_ms = 0;
 uint32_t s_seen_generation = 0xFFFFFFFF;
 uint32_t s_track_start_ms = 0;
+
+// The flight being followed across the map, and how much of the map shows.
+FlightFollow s_follow;
+constexpr uint16_t kMapSteps[] = {25, 50, 100, 250, 500, 1000, 2500};
+constexpr int kMapStepCount = sizeof(kMapSteps) / sizeof(kMapSteps[0]);
+uint16_t s_map_range = 500;
+char s_typed[9] = "";
 FeedStatus s_feed;
 int s_clock_h = -1, s_clock_m = 0;
 
@@ -81,6 +88,13 @@ lv_obj_t* s_d_mil;
 lv_obj_t* s_track_page;
 lv_obj_t *s_t_call, *s_t_sub, *s_t_route, *s_t_stats, *s_t_chart, *s_t_switch;
 lv_obj_t *s_t_val[6], *s_t_unit[6];
+
+lv_obj_t* s_follow_page;
+lv_obj_t *s_f_call, *s_f_pill, *s_f_pill_text, *s_f_sub, *s_f_route, *s_f_live, *s_f_message;
+lv_obj_t *s_f_stats, *s_f_bar, *s_f_fill, *s_f_from, *s_f_to, *s_f_status, *s_f_again;
+lv_obj_t *s_f_val[6], *s_f_unit[6];
+lv_obj_t *s_search, *s_search_text, *s_search_hint;
+lv_obj_t *s_f_more, *s_f_stop_text;
 
 // ---------------------------------------------------------------- helpers ---
 
@@ -194,6 +208,7 @@ const LookupInfo* lookup_for(uint32_t hex) {
 }
 
 uint16_t shown_range() {
+  if (s_mode == Mode::Follow && s_follow.has_aircraft()) return s_map_range;
   return (s_mode == Mode::Tracking && s_auto_range && s_track_range) ? s_track_range : s_settings->range_nm;
 }
 
@@ -472,6 +487,114 @@ void refresh_tracking() {
   }
 }
 
+void hours_minutes(int minutes, char* out, size_t size) {
+  if (minutes < 60) snprintf(out, size, "%d min", minutes);
+  else snprintf(out, size, "%d h %02d min", minutes / 60, minutes % 60);
+}
+
+void refresh_follow() {
+  using State = FlightFollow::State;
+  const State state = s_follow.state(s_now);
+  const bool have = s_follow.has_aircraft();
+  const Aircraft& ac = s_follow.aircraft();
+  set_hidden(s_f_live, !have);
+  set_hidden(s_f_message, have);
+  set_hidden(s_f_again, have || state == State::Searching);
+  set_hidden(s_f_pill, !have);
+  set_text(s_f_call, have ? ac.label() : s_follow.query());
+  if (!have) {
+    set_text(s_f_sub, "");
+    set_text(s_f_route, "");
+    char message[80];
+    const char* more = "";
+    if (state == State::Searching) {
+      snprintf(message, sizeof message, "Looking for %s...", s_follow.query());
+    } else if (state == State::Failed) {
+      snprintf(message, sizeof message, "The feed could not be asked just now.");
+      more = "Check the WiFi and try again.";
+    } else {
+      snprintf(message, sizeof message, "%s is not in the air, as far as the feed can hear.", s_follow.query());
+      more = "It may not have left yet, be over an ocean, or fly under a different callsign from its flight "
+             "number. The callsign or the registration always works.";
+    }
+    set_text(s_f_message, message);
+    set_text(s_f_more, more);
+    lv_obj_update_layout(s_f_message);
+    lv_obj_set_y(s_f_more, lv_obj_get_y(s_f_message) + lv_obj_get_height(s_f_message) + 16);
+    set_text(s_f_stop_text, state == State::Searching ? "Cancel" : "Back");
+    return;
+  }
+  set_text(s_f_more, "");
+  set_text(s_f_stop_text, "Stop following");
+
+  const LookupInfo* info = lookup_for(ac.hex);
+  const bool ready = info && info->state == LookupInfo::kReady;
+  char sub[80];
+  if (ready && info->operator_name[0]) snprintf(sub, sizeof sub, "%s \xC2\xB7 %s", info->operator_name, ac.type);
+  else snprintf(sub, sizeof sub, "%s%s%s", ac.reg, ac.reg[0] && ac.type[0] ? " \xC2\xB7 " : "", ac.type);
+  set_text(s_f_sub, sub);
+  char route[120];
+  describe_route(info, true, route, sizeof route);
+  if (!route[0]) {
+    if (info && info->state == LookupInfo::kLoading) snprintf(route, sizeof route, "#8E8E93 Looking up the route...#");
+    else snprintf(route, sizeof route, "#8E8E93 No route known#");
+  }
+  set_text(s_f_route, route);
+  fill_grid(ac, s_f_val, s_f_unit);
+
+  const bool guessed = state == State::Estimated || state == State::Arrived || state == State::Lost;
+  set_text(s_f_pill_text, state == State::Landed ? "LANDED" : guessed ? "ESTIMATED" : "FOLLOWING");
+  lv_obj_set_style_bg_color(s_f_pill, theme::colour(state == State::Landed ? theme::kControl
+                                                    : guessed ? theme::kWarning : theme::kAccent), 0);
+  lv_obj_set_style_text_color(s_f_pill_text, theme::colour(guessed ? 0x000000 : theme::kText), 0);
+
+  // How far along, and how long is left.
+  const double progress = s_follow.progress(s_now);
+  const double to_go = s_follow.to_go_nm(s_now);
+  char stats[80] = "";
+  if (to_go >= 0 && state != State::Landed && state != State::Arrived) {
+    char dist[16], left[24];
+    fmt::distance(static_cast<float>(to_go), s_settings->units, dist, sizeof dist);
+    const int minutes = s_follow.minutes_left(s_now);
+    hours_minutes(minutes < 0 ? 0 : minutes, left, sizeof left);
+    snprintf(stats, sizeof stats, "%s to go \xC2\xB7 about %s", dist, left);
+  }
+  set_text(s_f_stats, stats);
+  set_hidden(s_f_bar, progress < 0);
+  set_hidden(s_f_from, progress < 0);
+  set_hidden(s_f_to, progress < 0);
+  if (progress >= 0) {
+    lv_obj_set_width(s_f_fill, static_cast<lv_coord_t>(LV_MAX(8, lround(376 * progress))));
+    lv_obj_set_style_bg_color(s_f_fill, theme::colour(guessed ? theme::kWarning : theme::kAccent), 0);
+    set_text(s_f_from, s_follow.from_code());
+    set_text(s_f_to, s_follow.to_code());
+  }
+
+  char status[200], age[24];
+  hours_minutes(static_cast<int>(s_follow.silent_ms(s_now) / 60000), age, sizeof age);
+  switch (state) {
+    case State::Live:
+      snprintf(status, sizeof status, "Heard %u s ago.", static_cast<unsigned>(s_follow.silent_ms(s_now) / 1000));
+      break;
+    case State::Landed:
+      snprintf(status, sizeof status, "On the ground.");
+      break;
+    case State::Estimated:
+      snprintf(status, sizeof status, "#FF9F0A Not heard for %s.# Out of reach of the receivers; shown where it "
+               "should be %s.", age, s_follow.has_to() ? "along its route" : "on its last heading");
+      break;
+    case State::Arrived:
+      snprintf(status, sizeof status, "#FF9F0A Not heard for %s.# It should have reached %s by now.", age,
+               s_follow.to_code());
+      break;
+    default:
+      snprintf(status, sizeof status, "#FF9F0A Not heard for %s.# Its route is not known, so where it is now "
+               "cannot be guessed.", age);
+      break;
+  }
+  set_text(s_f_status, status);
+}
+
 // Altitude against time for the track we hold.
 void chart_draw(lv_event_t* e) {
   lv_obj_t* obj = lv_event_get_target(e);
@@ -527,6 +650,17 @@ void legend_draw(lv_event_t* e) {
 }
 
 void step_range(int direction) {
+  if (s_mode == Mode::Follow) {
+    int index = 0;
+    for (int i = 0; i < kMapStepCount; ++i)
+      if (kMapSteps[i] <= s_map_range) index = i;
+    index += direction;
+    if (index < 0 || index >= kMapStepCount) return;
+    s_map_range = kMapSteps[index];
+    s_last_panel_ms = 0;
+    s_last_radar_ms = 0;
+    return;
+  }
   if (s_mode == Mode::Tracking && s_auto_range) {
     // Taking the range by hand ends auto-range, starting from what is shown.
     s_auto_range = false;
@@ -560,7 +694,53 @@ void on_auto_range(lv_event_t* e) {
   s_auto_range = lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED);
   s_last_panel_ms = 0;
 }
+void on_find(lv_event_t*) { app_ui_open_search(); }
+void on_follow_stop(lv_event_t*) { app_ui_stop_following(); }
+void on_follow_again(lv_event_t*) {
+  app_ui_stop_following();
+  app_ui_open_search();
+}
+
+// The keyboard of the "Find a flight" screen: capitals, digits and a hyphen,
+// which is all a callsign, a flight number or a registration is made of.
+const char* const kSearchKeys[] = {
+    "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "\n",
+    "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", "\n",
+    "A", "S", "D", "F", "G", "H", "J", "K", "L", "-", "\n",
+    "Z", "X", "C", "V", "B", "N", "M", "Del", "Find", ""};
+
+void show_typed() {
+  char shown[16];
+  snprintf(shown, sizeof shown, "%s_", s_typed);
+  set_text(s_search_text, shown);
+}
+
+void search_key(const char* key) {
+  const size_t n = strlen(s_typed);
+  if (!strcmp(key, "Del")) {
+    if (n > 0) s_typed[n - 1] = '\0';
+  } else if (!strcmp(key, "Find")) {
+    char clean[12];
+    if (search_clean(s_typed, clean, sizeof clean)) app_ui_follow(clean);
+    return;
+  } else if (n + 1 < sizeof s_typed && strlen(key) == 1) {
+    s_typed[n] = key[0];
+    s_typed[n + 1] = '\0';
+  }
+  show_typed();
+}
+
+void on_search_key(lv_event_t* e) {
+  lv_obj_t* keys = lv_event_get_target(e);
+  const uint16_t id = lv_btnmatrix_get_selected_btn(keys);
+  if (id == LV_BTNMATRIX_BTN_NONE) return;
+  const char* key = lv_btnmatrix_get_btn_text(keys, id);
+  if (key != nullptr) search_key(key);
+}
+void on_search_cancel(lv_event_t*) { set_hidden(s_search, true); }
+
 void on_radar_tap(uint32_t hex) {
+  if (s_mode == Mode::Follow) return;
   if (hex) {
     if (s_mode == Mode::Tracking && hex == s_focus) return;
     app_ui_select(hex);
@@ -578,6 +758,7 @@ void show_page(Mode mode) {
   show(s_list_page, mode == Mode::List);
   show(s_detail_page, mode == Mode::Detail);
   show(s_track_page, mode == Mode::Tracking);
+  show(s_follow_page, mode == Mode::Follow);
   s_last_panel_ms = 0;
   s_last_radar_ms = 0;
   s_seen_generation = 0xFFFFFFFF;
@@ -590,7 +771,9 @@ void edge_pulse(void* obj, int32_t value) {
 void refresh_banner() {
   char message[96] = "";
   uint32_t bg = theme::kBannerInfo, fg = theme::kText;
-  const Aircraft* alert = s_alerts->active_hex() ? s_store->find(s_alerts->active_hex()) : nullptr;
+  // While a flight is followed the aircraft near home are not being read, so
+  // there is nothing true to say about them.
+  const Aircraft* alert = s_alerts->active_hex() && s_mode != Mode::Follow ? s_store->find(s_alerts->active_hex()) : nullptr;
   if (alert) {
     char dist[16];
     fmt::distance(alert->dist_nm, s_settings->units, dist, sizeof dist);
@@ -653,7 +836,15 @@ void refresh_chrome() {
   // Feed: a dot and "adsb.fi · 2 s".
   char feed[64];
   uint32_t dot = theme::kMuted;
-  if (!s_feed.last_ok_ms) {
+  if (s_mode == Mode::Follow) {
+    using State = FlightFollow::State;
+    const State state = s_follow.state(s_now);
+    snprintf(feed, sizeof feed, "%s", state == State::Live ? "Following \xC2\xB7 live"
+                                      : state == State::Searching ? "Searching"
+                                      : state == State::Landed ? "Following \xC2\xB7 landed"
+                                      : s_follow.has_aircraft() ? "Following \xC2\xB7 estimated" : "Not following");
+    dot = state == State::Live ? theme::kGood : s_follow.has_aircraft() ? theme::kWarning : theme::kMuted;
+  } else if (!s_feed.last_ok_ms) {
     snprintf(feed, sizeof feed, "%s", s_feed.wifi ? "Waiting for the feed" : "Offline");
   } else {
     const uint32_t age = (s_now - s_feed.last_ok_ms) / 1000;
@@ -667,6 +858,7 @@ void refresh_chrome() {
   char range_text[16];
   fmt::range(shown_range(), s_settings->units, range_text, sizeof range_text);
   set_text(s_range_label, range_text);
+  lv_obj_set_style_text_font(s_range_label, theme::font(strlen(range_text) > 6 ? 18 : 20), 0);
   set_text(s_range_caption, s_mode == Mode::Tracking && s_auto_range ? "Auto" : "");
 
   if (s_mode == Mode::Tracking) {
@@ -736,6 +928,8 @@ void build(lv_obj_t* screen) {
 
   // ---- list
   s_list_page = plain(screen, kPanelX + 1, 0, kPanelW - 1, 600);
+  lv_obj_t* find = button(s_list_page, 24, 22, 168, 40, "Find a flight", theme::kControl, on_find, 18);
+  lv_obj_set_ext_click_area(find, 8);
   s_list_title = text(s_list_page, 24, 80, 32, theme::kText);
   s_list_sub = text_right(s_list_page, kPanelW - 24, 92, 18, theme::kMuted, 230);
   hairline(s_list_page, 0, 128, kPanelW);
@@ -825,6 +1019,52 @@ void build(lv_obj_t* screen) {
   button(s_track_page, 24, 440 + 24, 240, 56, "Stop tracking", theme::kControl, on_stop);
   button(s_track_page, 24 + 240 + 16, 440 + 24, 120, 56, "Details", theme::kControl, on_details, 20);
 
+  // ---- following a flight
+  s_follow_page = plain(screen, kPanelX + 1, 0, kPanelW - 1, 600);
+  s_f_call = text(s_follow_page, 24, 22, 32, theme::kText);
+  s_f_pill = plain(s_follow_page, 0, 0, 112, 26);
+  lv_obj_set_style_bg_opa(s_f_pill, LV_OPA_COVER, 0);
+  lv_obj_set_style_radius(s_f_pill, 13, 0);
+  lv_obj_align(s_f_pill, LV_ALIGN_TOP_RIGHT, -24, 28);
+  s_f_pill_text = text(s_f_pill, 0, 0, 14, theme::kText, "FOLLOWING");
+  lv_obj_set_style_text_letter_space(s_f_pill_text, 1, 0);
+  lv_obj_center(s_f_pill_text);
+  s_f_sub = text(s_follow_page, 24, 60, 18, theme::kMuted);
+  hairline(s_follow_page, 0, 94, kPanelW);
+  s_f_route = text(s_follow_page, 24, 108, 20, theme::kText);
+  lv_label_set_recolor(s_f_route, true);
+  lv_obj_set_width(s_f_route, 376);
+  lv_label_set_long_mode(s_f_route, LV_LABEL_LONG_DOT);
+  s_f_message = text(s_follow_page, 24, 150, 20, theme::kText);
+  lv_label_set_recolor(s_f_message, true);
+  lv_obj_set_width(s_f_message, 376);
+  lv_label_set_long_mode(s_f_message, LV_LABEL_LONG_WRAP);
+  s_f_more = text(s_follow_page, 24, 220, 18, theme::kMuted);
+  lv_obj_set_width(s_f_more, 376);
+  lv_label_set_long_mode(s_f_more, LV_LABEL_LONG_WRAP);
+  s_f_live = plain(s_follow_page, 0, 0, kPanelW - 1, 452);
+  build_grid(s_f_live, 146, s_f_val, s_f_unit);
+  hairline(s_f_live, 24, 272, 376);
+  lv_obj_t* fcap = text(s_f_live, 24, 284, 14, theme::kMuted, "ROUTE");
+  lv_obj_set_style_text_letter_space(fcap, 2, 0);
+  s_f_stats = text_right(s_f_live, kPanelW - 24, 284, 14, theme::kMuted, 300);
+  s_f_bar = plain(s_f_live, 24, 312, 376, 8);
+  lv_obj_set_style_bg_color(s_f_bar, theme::colour(theme::kControl), 0);
+  lv_obj_set_style_bg_opa(s_f_bar, LV_OPA_COVER, 0);
+  lv_obj_set_style_radius(s_f_bar, 4, 0);
+  s_f_fill = plain(s_f_bar, 0, 0, 8, 8);
+  lv_obj_set_style_bg_opa(s_f_fill, LV_OPA_COVER, 0);
+  lv_obj_set_style_radius(s_f_fill, 4, 0);
+  s_f_from = text(s_f_live, 24, 326, 18, theme::kMuted);
+  s_f_to = text_right(s_f_live, kPanelW - 24, 326, 18, theme::kMuted, 80);
+  s_f_status = text(s_f_live, 24, 362, 18, theme::kMuted);
+  lv_label_set_recolor(s_f_status, true);
+  lv_obj_set_width(s_f_status, 376);
+  lv_label_set_long_mode(s_f_status, LV_LABEL_LONG_WRAP);
+  lv_obj_t* stop = button(s_follow_page, 24, 464, 240, 56, "Stop following", theme::kControl, on_follow_stop);
+  s_f_stop_text = lv_obj_get_child(stop, 0);
+  s_f_again = button(s_follow_page, 24 + 240 + 16, 464, 120, 56, "Again", theme::kAccent, on_follow_again, 20);
+
   // ---- over everything
   s_clock = text_right(screen, 1024 - 24, 34, 24, theme::kMuted, 90);
 
@@ -858,6 +1098,44 @@ void build(lv_obj_t* screen) {
   lv_obj_set_style_radius(s_edge, 36, 0);
   lv_obj_add_flag(s_edge, LV_OBJ_FLAG_HIDDEN);
 
+  // ---- find a flight: over the whole screen, for the room a keyboard needs
+  s_search = plain(screen, 0, 0, 1024, 600);
+  lv_obj_set_style_bg_color(s_search, theme::colour(theme::kSheet), 0);
+  lv_obj_set_style_bg_opa(s_search, LV_OPA_COVER, 0);
+  lv_obj_add_flag(s_search, LV_OBJ_FLAG_CLICKABLE);  // nothing underneath takes the taps
+  text(s_search, 40, 28, 32, theme::kText, "Find a flight");
+  lv_obj_t* cancel = button(s_search, 1024 - 40 - 130, 24, 130, 48, "Cancel", theme::kControl, on_search_cancel, 20);
+  lv_obj_set_ext_click_area(cancel, 8);
+  lv_obj_t* field = plain(s_search, 40, 92, 420, 72);
+  lv_obj_set_style_bg_color(field, theme::colour(theme::kCard), 0);
+  lv_obj_set_style_bg_opa(field, LV_OPA_COVER, 0);
+  lv_obj_set_style_radius(field, 14, 0);
+  s_search_text = text(field, 20, 14, 32, theme::kText, "_");
+  s_search_hint = text(s_search, 488, 96, 18, theme::kMuted,
+                       "A callsign (BAW117), a flight number (BA117)\nor a registration (G-VIIX). It is followed\n"
+                       "anywhere in the world, wherever it can be heard.");
+  lv_obj_t* keys = lv_btnmatrix_create(s_search);
+  lv_obj_set_pos(keys, 32, 196);
+  lv_obj_set_size(keys, 960, 380);
+  lv_btnmatrix_set_map(keys, const_cast<const char**>(kSearchKeys));
+  lv_btnmatrix_set_btn_width(keys, 37, 2);
+  lv_btnmatrix_set_btn_width(keys, 38, 3);
+  lv_obj_set_style_bg_opa(keys, LV_OPA_TRANSP, 0);
+  lv_obj_set_style_border_width(keys, 0, 0);
+  lv_obj_set_style_pad_all(keys, 0, 0);
+  lv_obj_set_style_pad_gap(keys, 10, 0);
+  lv_obj_set_style_bg_color(keys, theme::colour(theme::kControl), LV_PART_ITEMS);
+  lv_obj_set_style_bg_opa(keys, LV_OPA_COVER, LV_PART_ITEMS);
+  lv_obj_set_style_bg_color(keys, theme::colour(theme::kAccent),
+                            static_cast<lv_style_selector_t>(LV_PART_ITEMS) | LV_STATE_PRESSED);
+  lv_obj_set_style_radius(keys, 12, LV_PART_ITEMS);
+  lv_obj_set_style_border_width(keys, 0, LV_PART_ITEMS);
+  lv_obj_set_style_shadow_width(keys, 0, LV_PART_ITEMS);
+  lv_obj_set_style_text_color(keys, theme::colour(theme::kText), LV_PART_ITEMS);
+  lv_obj_set_style_text_font(keys, theme::font(28), LV_PART_ITEMS);
+  lv_obj_add_event_cb(keys, on_search_key, LV_EVENT_VALUE_CHANGED, nullptr);
+  lv_obj_add_flag(s_search, LV_OBJ_FLAG_HIDDEN);
+
   show_page(Mode::List);
 }
 
@@ -869,7 +1147,12 @@ void app_ui_begin(lv_obj_t* screen, AircraftStore* store, Settings* settings, Al
   s_settings = settings;
   s_alerts = alerts;
   s_host = host;
+  s_follow.set_home(store->home());
   build(screen);
+}
+
+namespace {
+void route_to_follow();
 }
 
 void app_ui_tick(uint32_t now_ms) {
@@ -880,7 +1163,7 @@ void app_ui_tick(uint32_t now_ms) {
     s_last_panel_ms = now_ms;
     s_seen_generation = s_store->generation();
     // The aircraft in focus has gone: say so, and go back to the list.
-    if (s_mode != Mode::List && !s_store->find(s_focus)) {
+    if (s_mode != Mode::List && s_mode != Mode::Follow && !s_store->find(s_focus)) {
       snprintf(s_note, sizeof s_note, "%s", s_mode == Mode::Tracking ? "Tracking ended: the aircraft left coverage"
                                                                    : "That aircraft has left coverage");
       s_note_until = now_ms + 8000;
@@ -888,6 +1171,7 @@ void app_ui_tick(uint32_t now_ms) {
     }
     if (s_mode == Mode::List) rebuild_rows();
     else if (s_mode == Mode::Detail) refresh_detail();
+    else if (s_mode == Mode::Follow) { route_to_follow(); refresh_follow(); }
     else refresh_tracking();
     refresh_chrome();
   }
@@ -903,6 +1187,7 @@ void app_ui_tick(uint32_t now_ms) {
     state.only_hex = s_mode == Mode::Tracking ? s_focus : 0;
     state.show_alert_ring = s_alerts->active_kind() == AlertKind::Military && s_mode != Mode::Tracking;
     state.now_ms = now_ms;
+    state.follow = s_mode == Mode::Follow ? &s_follow : nullptr;
     radar_view_update(state);
   }
 }
@@ -924,6 +1209,65 @@ void app_ui_set_lookup(uint32_t hex, const LookupInfo& info) {
   s_lookups.push_back({hex, info});
   s_last_panel_ms = 0;
 }
+
+namespace {
+// Hands the followed flight its route, once the lookup has it.
+void route_to_follow() {
+  const LookupInfo* info = lookup_for(s_follow.hex());
+  if (info == nullptr || info->state != LookupInfo::kReady) return;
+  s_follow.set_route(info->has_from, {info->from_lat, info->from_lon}, info->from_code, info->has_to,
+                     {info->to_lat, info->to_lon}, info->to_code);
+}
+}  // namespace
+
+void app_ui_open_search() {
+  s_typed[0] = '\0';
+  show_typed();
+  set_hidden(s_search, false);
+}
+
+void app_ui_follow(const char* query) {
+  char clean[12];
+  if (!search_clean(query, clean, sizeof clean)) return;
+  set_hidden(s_search, true);
+  s_focus = 0;
+  s_store->set_focus(0);
+  s_follow.set_home(s_store->home());
+  s_follow.start(clean);
+  s_map_range = 500;
+  show_page(Mode::Follow);
+  if (s_host && s_host->follow_start) s_host->follow_start(clean);
+}
+
+void app_ui_follow_report(const FollowReport& report) {
+  if (s_mode != Mode::Follow) return;
+  const bool first = !s_follow.has_aircraft();
+  s_follow.report(report, s_now);
+  if (first && s_follow.has_aircraft()) {
+    // Now there is an aircraft to ask about: who flies it, and where to.
+    const LookupInfo* have = lookup_for(s_follow.hex());
+    if ((!have || have->state == LookupInfo::kNone) && s_host && s_host->request_lookup) {
+      LookupInfo loading;
+      loading.state = LookupInfo::kLoading;
+      app_ui_set_lookup(s_follow.hex(), loading);
+      s_host->request_lookup(s_follow.hex(), s_follow.aircraft().flight);
+    }
+  }
+  route_to_follow();
+  s_last_panel_ms = 0;
+  s_last_radar_ms = 0;
+}
+
+void app_ui_stop_following() {
+  if (s_mode != Mode::Follow) return;
+  s_follow.stop();
+  if (s_host && s_host->follow_stop) s_host->follow_stop();
+  app_ui_show_list();
+}
+
+bool app_ui_following() { return s_mode == Mode::Follow; }
+void app_ui_search_key(const char* key) { search_key(key); }
+void app_ui_step_range(int direction) { step_range(direction); }
 
 void app_ui_set_feed(const FeedStatus& status) { s_feed = status; }
 

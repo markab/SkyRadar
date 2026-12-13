@@ -25,6 +25,15 @@ what was checked and how to run it.
 | [`docs/board_crowpanel_90.h.draft`](docs/board_crowpanel_90.h.draft) | The draft board header (pins and tunables); nothing in it has been confirmed on hardware yet |
 | [`mocks/README.md`](mocks/README.md) | How the mock-ups are generated. The generator's sources are in `mocks/`; its output is in `docs/mocks/` |
 
+## Find a flight
+
+"Find a flight" on the list takes a callsign (BAW117), a flight number (BA117) or a
+registration (G-VIIX), finds it anywhere in the world and follows it on a moving map with its
+route, the distance left and a rough arrival time. Where no receiver can hear it, over an
+ocean for instance, its place is estimated along the route and marked as such.
+
+![Following a flight](docs/img/sim-follow-wide.png)
+
 ## Data sources and terms
 
 SkyRadar reads aircraft positions from [adsb.fi](https://adsb.fi/) and

@@ -12,6 +12,11 @@ struct LookupInfo {
   char type_name[44] = "";
   char from_code[5] = "", from_name[28] = "";
   char to_code[5] = "", to_name[28] = "";
+  // Where the two airports are, when the route gave them.
+  bool has_from = false, has_to = false;
+  float from_lat = 0, from_lon = 0, to_lat = 0, to_lon = 0;
+  // The callsign the flight is flown under ("BAW117" for flight number "BA117").
+  char callsign_icao[9] = "";
 };
 
 // The two addresses asked, in order. The first knows the airframe and, given a

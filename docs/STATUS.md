@@ -68,6 +68,22 @@ send `dbFlags`, which the military alert rests on; adsb.fi also sends the long t
   contact address are not built. The owner should read
   <https://www.planespotters.net/photo/api> before publishing, and switch photographs off by
   default if the terms cannot be met.
+- **Find a flight** (not in the plan; added at the owner's request). A button on the list opens
+  a keyboard; a callsign, a flight number or a registration is searched for anywhere in the
+  world and the one aircraft is then followed on a map that moves with it, out to 2,500 nm,
+  with its route drawn as a great circle, the distance and time left, and the track flown
+  since it was found.
+  - The feeds' own search is used (,  or , ). A
+    flight number (BA117) is turned into the callsign it is flown under (BAW117) by asking
+    adsbdb. Airlines that fly under scrambled callsigns cannot be found by flight number;
+    their callsign or registration works.
+  - The feeds hear aircraft through receivers on the ground. Over an ocean a flight drops
+    out; it is then shown, marked "estimated", where it should be along its route at the
+    speed last seen, and no further than its destination. With no route known the guess is
+    on its last heading and is given up after half an hour.
+  - While a flight is followed the aircraft near home are **not** read, so there are no
+    military or emergency alerts until following stops.
+  - Nothing is remembered across a restart.
 - **The sweep is not built**, and its switch is not shown.
 - **Time zone** is chosen from a short list with a stepper on the Data page, not from a
   scrolling list on the Display page.
@@ -83,6 +99,8 @@ send `dbFlags`, which the military alert rests on; adsb.fi also sends the long t
 - Bring-up on the panel ([`BRINGUP.md`](BRINGUP.md)). The board revision (V1.x or V2.0) is not
   known; the firmware is built for V1.x. V2.0 needs `board = esp32-p4_r3` and a different
   audio codec.
+- Find a flight on the panel itself: run in the simulator against the live feeds, compiled
+  for the panel, never run on it. How long the wide map takes to draw there is not known.
 - Photographs on the panel itself: downloaded and decoded in the simulator against the live
   service, compiled for the panel, never run on it.
 - Publishing: no release workflow, no version bump, nothing on `main`. These wait for the

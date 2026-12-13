@@ -28,12 +28,19 @@ struct BackgroundKey {
   double lat, lon;
   uint8_t layers;
   uint8_t units;
+  bool map;
   bool operator==(const BackgroundKey& o) const {
     return range_nm == o.range_nm && lat == o.lat && lon == o.lon && layers == o.layers &&
-           units == o.units;
+           units == o.units && map == o.map;
   }
 };
-BackgroundKey s_drawn{0, 0, 0, 0xFF, 0};
+BackgroundKey s_drawn{0, 0, 0, 0xFF, 0, false};
+
+// The middle of the picture: home, or, on the moving map, a point that keeps
+// up with the flight. It moves in steps, so the map is redrawn now and then
+// and not for every pixel the aircraft covers.
+geo::LatLon s_centre{0, 0};
+bool s_map = false;
 
 // Where each drawn aircraft ended up, for taps.
 struct Hit {
@@ -45,7 +52,7 @@ int s_hit_count = 0;
 
 geo::Projection projection(uint16_t range_nm) {
   geo::Projection p;
-  p.home = s_state.store ? s_state.store->home() : geo::LatLon{0, 0};
+  p.home = s_centre;
   p.px_per_nm = static_cast<double>(kScopeRadius) / range_nm;
   p.cx = kScopeCx;
   p.cy = kScopeCy;
@@ -93,18 +100,37 @@ void draw_layer(const BasemapLayer& layer, const geo::Projection& proj, double r
   const int hi_lat = static_cast<int>(ceil((home.lat + dlat) * kBasemapScale));
   const int lo_lon = static_cast<int>(floor((home.lon - dlon) * kBasemapScale));
   const int hi_lon = static_cast<int>(ceil((home.lon + dlon) * kBasemapScale));
+  // Near a pole, or with a third of the world in view, longitude rules nothing out.
+  const bool any_lon = dlon >= 170 || fabs(home.lat) + dlat >= 88;
+  const int turn = 360 * kBasemapScale;
+  // A continent's worth of coast needs no more than every few points of it.
+  const uint16_t stride = reach_nm >= 3500 ? 6 : reach_nm >= 1800 ? 4 : reach_nm >= 900 ? 2 : 1;
 
   for (uint32_t r = 0; r < layer.run_count; ++r) {
     const BasemapRun& run = layer.runs[r];
     if (run.max_lat < lo_lat || run.min_lat > hi_lat) continue;
-    if (run.max_lon < lo_lon || run.min_lon > hi_lon) continue;
+    if (!any_lon) {
+      // The box may straddle the date line: try the run a turn either way too.
+      bool inside = false;
+      for (int k = -1; k <= 1 && !inside; ++k)
+        inside = run.max_lon + k * turn >= lo_lon && run.min_lon + k * turn <= hi_lon;
+      if (!inside) continue;
+    }
     double px = 0, py = 0;
     bool have = false;
     for (uint16_t i = 0; i < run.count; ++i) {
+      if (stride > 1 && run.count > 8 && (i % stride) != 0 && i + 1 != run.count) continue;
       const BasemapPoint& pt = layer.points[run.first + i];
       double x, y;
       proj.to_xy({pt.lat / static_cast<double>(kBasemapScale),
                   pt.lon / static_cast<double>(kBasemapScale)}, &x, &y);
+      // Points that land on top of the last one drawn add nothing.
+      if (have && i + 1 != run.count && fabs(x - px) < 1.5 && fabs(y - py) < 1.5) continue;
+      // Far round the world the projection tears: no line across the picture.
+      if (have && (fabs(x - px) > kScopeSize / 2 || fabs(y - py) > kScopeSize / 2)) {
+        px = x; py = y;
+        continue;
+      }
       if (have && near_canvas(x, y) && near_canvas(px, py)) {
         const bool off = (x < 0 && px < 0) || (y < 0 && py < 0) ||
                          (x > kScopeSize && px > kScopeSize) || (y > kScopeSize && py > kScopeSize);
@@ -120,7 +146,9 @@ void draw_layer(const BasemapLayer& layer, const geo::Projection& proj, double r
 void draw_airports(const geo::Projection& proj, uint16_t range_nm) {
   // Small fields only when zoomed in: at 250 nm they would be confetti.
   const bool medium = range_nm <= 50;
-  const double reach = range_nm * 1.05;
+  // On the moving map the route's own airports are marked; the rest only close in.
+  if (s_map && range_nm > 100) return;
+  const double reach = range_nm * (s_map ? 1.5 : 1.05);
   const geo::LatLon home = proj.home;
   const double dlat = reach / 60.0;
   for (uint16_t i = 0; i < basemap_airport_count; ++i) {
@@ -154,6 +182,23 @@ void draw_background() {
   if (st.show_borders) draw_layer(basemap_borders, proj, reach, theme::kBorder);
   if (st.show_coast) draw_layer(basemap_coast, proj, reach, theme::kCoast);
   if (st.show_airports) draw_airports(proj, range);
+
+  if (s_map) {
+    // The moving map has no rings: distance from the aircraft is not the point.
+    // One faint circle keeps the scale in view, with north marked on it.
+    lv_draw_arc_dsc_t edge;
+    lv_draw_arc_dsc_init(&edge);
+    edge.color = theme::colour(theme::kRing);
+    edge.width = 1;
+    lv_canvas_draw_arc(s_canvas, kScopeCx, kScopeCy, kScopeRadius, 0, 360, &edge);
+    lv_draw_rect_dsc_t back;
+    lv_draw_rect_dsc_init(&back);
+    back.bg_color = theme::colour(theme::kBg);
+    lv_canvas_draw_rect(s_canvas, kScopeCx - 9, kScopeCy - kScopeRadius + 6, 18, 18, &back);
+    canvas_text(kScopeCx - 30, kScopeCy - kScopeRadius + 6, "N", theme::kMuted, 14, LV_TEXT_ALIGN_CENTER, 60);
+    lv_obj_invalidate(s_canvas);
+    return;
+  }
 
   // Rings, with the cross through home.
   const uint16_t step = radar_ring_step(range);
@@ -319,6 +364,140 @@ namespace {
 struct Box {
   lv_coord_t x1, y1, x2, y2;
 };
+
+// A name beside a point on the map, on a dark backing so the coast does not
+// run through it.
+void map_tag(lv_draw_ctx_t* ctx, lv_coord_t x, lv_coord_t y, const char* text, uint32_t rgb, int px) {
+  if (text == nullptr || text[0] == '\0') return;
+  lv_point_t size;
+  lv_txt_get_size(&size, text, theme::font(px), 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+  lv_draw_rect_dsc_t back;
+  lv_draw_rect_dsc_init(&back);
+  back.bg_color = theme::colour(theme::kBg);
+  back.bg_opa = LV_OPA_70;
+  back.radius = 4;
+  lv_area_t area{static_cast<lv_coord_t>(x - 3), y, static_cast<lv_coord_t>(x + size.x + 3),
+                 static_cast<lv_coord_t>(y + size.y)};
+  lv_draw_rect(ctx, &back, &area);
+  draw_text(ctx, x, y, text, rgb, px);
+}
+
+// The moving map: the route, the track flown, and the one aircraft.
+void map_draw(lv_draw_ctx_t* ctx, lv_coord_t ox, lv_coord_t oy, const geo::Projection& proj, uint32_t now) {
+  const FlightFollow* follow = s_state.follow;
+  s_hit_count = 0;
+  if (follow == nullptr || !follow->has_aircraft()) return;
+
+  const lv_area_t* old_clip = ctx->clip_area;
+  lv_area_t clip;
+  lv_area_t scope{ox, oy, static_cast<lv_coord_t>(ox + kScopeSize - 1), static_cast<lv_coord_t>(oy + kScopeSize - 1)};
+  if (!_lv_area_intersect(&clip, old_clip, &scope)) return;
+  ctx->clip_area = &clip;
+
+  // A point on the screen, and whether it is near enough to be drawn to.
+  auto place = [&](geo::LatLon at, lv_coord_t* x, lv_coord_t* y) {
+    double fx, fy;
+    proj.to_xy(at, &fx, &fy);
+    const bool near = fx > -1500 && fx < kScopeSize + 1500 && fy > -1500 && fy < kScopeSize + 1500;
+    *x = static_cast<lv_coord_t>(ox + lround(near ? fx : 0));
+    *y = static_cast<lv_coord_t>(oy + lround(near ? fy : 0));
+    return near;
+  };
+  auto on_screen = [&](lv_coord_t x, lv_coord_t y) {
+    return x >= ox && x < ox + kScopeSize && y >= oy && y < oy + kScopeSize;
+  };
+  // A great circle between two places, in short straight pieces.
+  auto great_circle = [&](geo::LatLon a, geo::LatLon b, uint32_t rgb, lv_coord_t width, bool dashed) {
+    const double total = geo::distance_nm(a, b);
+    if (total < 0.5) return;
+    const double bearing = geo::bearing_deg(a, b);
+    const int pieces = total * proj.px_per_nm > 600 ? 64 : 24;
+    lv_coord_t px = 0, py = 0;
+    bool have = place(a, &px, &py);
+    for (int i = 1; i <= pieces; ++i) {
+      // Every other piece is left out for a dashed line: LVGL only dashes
+      // lines that are level or upright.
+      const geo::LatLon at = i == pieces ? b : geo::destination(a, bearing, total * i / pieces);
+      lv_coord_t x, y;
+      const bool here = place(at, &x, &y);
+      if (have && here && (!dashed || (i % 2) == 1) && (on_screen(x, y) || on_screen(px, py)))
+        draw_line(ctx, px, py, x, y, rgb, width);
+      px = x; py = y; have = here;
+    }
+  };
+  auto airport = [&](geo::LatLon at, const char* code) {
+    lv_coord_t x, y;
+    if (!place(at, &x, &y) || !on_screen(x, y)) return;
+    draw_circle(ctx, x, y, 5, theme::kText, 2);
+    map_tag(ctx, x + 10, y - 9, code, theme::kText, 18);
+  };
+
+  const FlightFollow::State state = follow->state(now);
+  const bool guessed = state == FlightFollow::State::Estimated || state == FlightFollow::State::Arrived ||
+                       state == FlightFollow::State::Lost;
+  const Aircraft& ac = follow->aircraft();
+  const geo::LatLon last{ac.lat, ac.lon};
+  const geo::LatLon here = follow->position_at(now);
+
+  // The route: what is planned, under what was flown.
+  if (follow->has_from() && follow->has_to()) great_circle(follow->from(), follow->to(), theme::kMuted, 2, true);
+  else if (follow->has_to()) great_circle(here, follow->to(), theme::kMuted, 2, true);
+
+  // Home, when it is in the picture.
+  if (s_state.store != nullptr) {
+    lv_coord_t x, y;
+    if (place(s_state.store->home(), &x, &y) && on_screen(x, y)) {
+      draw_circle(ctx, x, y, 6, theme::kMuted, 2);
+      draw_circle(ctx, x, y, 2, theme::kMuted, 2);
+    }
+  }
+
+  // The track flown since the flight was found.
+  const uint32_t rgb = aircraft_colour(ac);
+  lv_coord_t px = 0, py = 0;
+  bool have = false;
+  for (const TrailPoint& p : follow->track()) {
+    lv_coord_t x, y;
+    const bool near = place({p.lat, p.lon}, &x, &y);
+    if (have && near && (abs(x - px) > 1 || abs(y - py) > 1)) {
+      draw_line(ctx, px, py, x, y, rgb, 3);
+      px = x; py = y;
+    } else if (!have && near) {
+      px = x; py = y; have = true;
+    }
+  }
+  lv_coord_t ax, ay;
+  place(here, &ax, &ay);
+  if (guessed) {
+    // From where it was last heard to where it is thought to be.
+    great_circle(last, here, rgb, 2, true);
+    lv_coord_t lx, ly;
+    if (place(last, &lx, &ly) && on_screen(lx, ly)) draw_circle(ctx, lx, ly, 4, rgb, 2);
+  } else if (have) {
+    draw_line(ctx, px, py, ax, ay, rgb, 3);
+  }
+
+  if (follow->has_from()) airport(follow->from(), follow->from_code());
+  if (follow->has_to()) airport(follow->to(), follow->to_code());
+
+  // The aircraft. One that is only estimated points along its route and wears
+  // a broken ring.
+  Aircraft shown = ac;
+  if (guessed) {
+    if (follow->has_to()) shown.track = static_cast<float>(geo::bearing_deg(here, follow->to()));
+    for (int i = 0; i < 12; i += 2) {
+      const double a1 = i * geo::kPi / 6, a2 = (i + 1) * geo::kPi / 6;
+      draw_line(ctx, static_cast<lv_coord_t>(ax + lround(20 * sin(a1))), static_cast<lv_coord_t>(ay - lround(20 * cos(a1))),
+                static_cast<lv_coord_t>(ax + lround(20 * sin(a2))), static_cast<lv_coord_t>(ay - lround(20 * cos(a2))),
+                theme::kWarning, 2);
+    }
+  }
+  radar_draw_glyph(ctx, ax, ay, shown, 1.3f);
+  map_tag(ctx, ax + 22, ay - 26, ac.label(), theme::kText, 18);
+  if (guessed) map_tag(ctx, ax + 22, ay - 6, "estimated", theme::kWarning, 14);
+
+  ctx->clip_area = old_clip;
+}
 bool overlaps(const Box& a, const Box& b) {
   return a.x1 < b.x2 && b.x1 < a.x2 && a.y1 < b.y2 && b.y1 < a.y2;
 }
@@ -331,6 +510,10 @@ void overlay_draw(lv_event_t* e) {
   const lv_coord_t ox = obj->coords.x1, oy = obj->coords.y1;
   const geo::Projection proj = projection(s_state.range_nm);
   const uint32_t now = s_state.now_ms;
+  if (s_map) {
+    map_draw(ctx, ox, oy, proj, now);
+    return;
+  }
 
   // Keep everything inside the outer ring: beyond it the feed was not asked.
   const lv_area_t* old_clip = ctx->clip_area;
@@ -562,10 +745,21 @@ void radar_view_update(const RadarState& state) {
   s_state = state;
   if (!state.store || !state.settings) return;
   const Settings& st = *state.settings;
-  const geo::LatLon home = state.store->home();
+  const bool map = state.follow != nullptr && state.follow->has_aircraft();
+  if (map) {
+    // Recentre when the aircraft has moved a few pixels off the middle (or the
+    // scale changed), not on every frame.
+    const geo::LatLon at = state.follow->position_at(state.now_ms);
+    const double drift_px = geo::distance_nm(s_centre, at) * kScopeRadius / state.range_nm;
+    if (!s_map || drift_px > 6 || state.range_nm != s_drawn.range_nm) s_centre = at;
+  } else {
+    s_centre = state.store->home();
+  }
+  s_map = map;
+  const geo::LatLon home = s_centre;
   const uint8_t layers = (st.show_rings ? 1 : 0) | (st.show_coast ? 2 : 0) | (st.show_borders ? 4 : 0) |
                          (st.show_airports ? 8 : 0);
-  const BackgroundKey key{state.range_nm, home.lat, home.lon, layers, static_cast<uint8_t>(st.units)};
+  const BackgroundKey key{state.range_nm, home.lat, home.lon, layers, static_cast<uint8_t>(st.units), map};
   if (!(key == s_drawn)) {
     s_drawn = key;
     draw_background();

@@ -12,6 +12,7 @@
 
 #include "core/aircraft.h"
 #include "core/alert_engine.h"
+#include "core/follow.h"
 #include "core/lookup.h"
 #include "core/photo.h"
 #include "core/settings_model.h"
@@ -34,6 +35,11 @@ struct AppHost {
   // Fetch the photograph of an aircraft that was just opened. Answer with
   // app_ui_set_photo(), with an empty image when there is none.
   void (*request_photo)(uint32_t hex);
+  // Find a flight anywhere and keep asking where it is, in place of the
+  // aircraft near home, until told to stop. `query` is already tidied.
+  // Answer with app_ui_follow_report().
+  void (*follow_start)(const char* query);
+  void (*follow_stop)();
 };
 
 // The size of the photograph box on the detail screen.
@@ -62,3 +68,14 @@ void app_ui_settings_changed();
 void app_ui_show_list();
 void app_ui_select(uint32_t hex);
 void app_ui_track(uint32_t hex);
+
+// Finding and following one flight on the moving map.
+void app_ui_open_search();
+void app_ui_follow(const char* query);   // as if it had been typed and "Find" tapped
+void app_ui_follow_report(const FollowReport& report);
+void app_ui_stop_following();
+bool app_ui_following();
+// For the simulator and the screenshot pass: a key of the search screen, and
+// the scope's + and - buttons.
+void app_ui_search_key(const char* key);
+void app_ui_step_range(int direction);

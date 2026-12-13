@@ -161,8 +161,17 @@ void host_request_photo(uint32_t hex) {
   poller_request_photo(hex, kPhotoBoxW, kPhotoBoxH);
 }
 
+void host_follow_start(const char* query) {
+  poller_follow_start(query);
+}
+
+void host_follow_stop() {
+  poller_follow_stop();
+}
+
 const AppHost HOST = {host_request_lookup, host_settings_changed, host_open_settings,
-                      host_play_cue, host_wake_screen,   host_request_photo};
+                      host_play_cue,       host_wake_screen,      host_request_photo,
+                      host_follow_start,   host_follow_stop};
 
 // ------------------------------------------------------ the settings sheet ---
 
@@ -505,6 +514,10 @@ void take_lookup() {
   PhotoImage photo;
   if (poller_take_photo(&hex, &photo)) {
     app_ui_set_photo(hex, photo);
+  }
+  FollowReport report;
+  while (poller_take_follow(&report)) {
+    app_ui_follow_report(report);
   }
 }
 

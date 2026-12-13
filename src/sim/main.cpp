@@ -70,6 +70,12 @@ void host_lookup(uint32_t hex, const char* flight) {
     snprintf(info.from_name, sizeof info.from_name, "%s", found->from_name);
     snprintf(info.to_code, sizeof info.to_code, "%s", found->to_code);
     snprintf(info.to_name, sizeof info.to_name, "%s", found->to_name);
+    if (!strcmp(found->from_code, "LHR") && !strcmp(found->to_code, "JFK")) {
+      // The one mock flight that can be followed needs its airports placed.
+      info.has_from = info.has_to = true;
+      info.from_lat = 51.4706f; info.from_lon = -0.46194f;
+      info.to_lat = 40.6398f; info.to_lon = -73.7789f;
+    }
   } else {
     info.state = LookupInfo::kNotFound;
   }
@@ -114,7 +120,108 @@ void host_settings_changed() {
 void host_open_settings() { settings_sheet_open(settings_sheet_page(), true); }
 void host_play_cue(uint8_t cue) { printf("[sim] sound cue 0x%02X\n", cue); }
 void host_wake() { printf("[sim] wake the screen\n"); }
-const AppHost kHost = {host_lookup, host_settings_changed, host_open_settings, host_play_cue, host_wake, host_photo};
+// ---- following one flight
+// Live, the feeds are asked as the panel asks them. Otherwise one flight is
+// invented: BAW117 (or BA117, or G-VIIX), a third of the way to New York.
+struct SimFollow {
+  bool on = false;
+  bool searching = false;
+  char query[12] = "";
+  uint32_t hex = 0;
+  uint32_t start_ms = 0;
+  uint32_t next_ms = 0;
+  int lose_after_s = -1;   // the mock flight goes quiet this long after it is found
+} s_fol;
+
+class CurlFetcher : public Fetcher {
+ public:
+  int get(const char* url, const char** body, size_t* length) override {
+    long status = 0;
+    // The feeds allow a request a second.
+    sim_backend_delay(1100);
+    if (!http_get(url, &body_, &status)) return 0;
+    *body = body_.data();
+    *length = body_.size();
+    printf("[sim] follow: %s -> HTTP %ld, %zu bytes\n", url, status, body_.size());
+    return static_cast<int>(status);
+  }
+ private:
+  std::string body_;
+};
+
+AircraftFix mock_follow_fix(uint32_t since_ms) {
+  const geo::LatLon lhr{51.4706, -0.46194}, jfk{40.6398, -73.7789};
+  const double total = geo::distance_nm(lhr, jfk);
+  const double flown = total * 0.31 + 478.0 * (since_ms / 3600000.0);
+  const geo::LatLon at = geo::destination(lhr, geo::bearing_deg(lhr, jfk), flown);
+  AircraftFix fix;
+  fix.hex = 0x400A17;
+  snprintf(fix.flight, sizeof fix.flight, "BAW117");
+  snprintf(fix.reg, sizeof fix.reg, "G-VIIX");
+  snprintf(fix.type, sizeof fix.type, "B772");
+  fix.lat = at.lat;
+  fix.lon = at.lon;
+  fix.has_pos = true;
+  fix.alt_ft = 38000;
+  fix.gs = 478;
+  fix.track = static_cast<float>(geo::bearing_deg(at, jfk));
+  fix.squawk = 2241;
+  return fix;
+}
+
+void host_follow_start(const char* query) {
+  s_fol.on = true;
+  s_fol.searching = true;
+  s_fol.hex = 0;
+  snprintf(s_fol.query, sizeof s_fol.query, "%s", query);
+}
+void host_follow_stop() { s_fol.on = false; }
+
+// One step of following: the search, then a look every few seconds.
+void follow_step() {
+  FollowReport report;
+  if (s_fol.searching) {
+    s_fol.searching = false;
+    SearchResult result = SearchResult::NotFound;
+    if (s_live) {
+      CurlFetcher fetcher;
+      result = flight_search(s_fol.query, FeedProvider::AdsbFi, fetcher, &report.fix);
+    } else if (!strcmp(s_fol.query, "BAW117") || !strcmp(s_fol.query, "BA117") || !strcmp(s_fol.query, "G-VIIX")) {
+      report.fix = mock_follow_fix(0);
+      result = SearchResult::Found;
+    }
+    report.kind = result == SearchResult::Found ? FollowReport::Found
+                  : result == SearchResult::Failed ? FollowReport::Failed : FollowReport::NotFound;
+    printf("[sim] follow %s: %s\n", s_fol.query, result == SearchResult::Found ? report.fix.flight : "not found");
+    if (result == SearchResult::Found) {
+      s_fol.hex = report.fix.hex;
+      s_fol.start_ms = s_clock_ms;
+      s_fol.next_ms = s_clock_ms + 5000;
+    } else {
+      s_fol.on = false;
+    }
+    app_ui_follow_report(report);
+    return;
+  }
+  if (s_fol.hex == 0 || static_cast<int32_t>(s_clock_ms - s_fol.next_ms) < 0) return;
+  s_fol.next_ms = s_clock_ms + 5000;
+  SearchResult result;
+  if (s_live) {
+    CurlFetcher fetcher;
+    result = flight_refresh(s_fol.hex, FeedProvider::AdsbFi, fetcher, &report.fix);
+  } else {
+    const uint32_t since = s_clock_ms - s_fol.start_ms;
+    const bool quiet = s_fol.lose_after_s >= 0 && since > static_cast<uint32_t>(s_fol.lose_after_s) * 1000u;
+    report.fix = mock_follow_fix(since);
+    result = quiet ? SearchResult::NotFound : SearchResult::Found;
+  }
+  if (result == SearchResult::Failed) return;
+  report.kind = result == SearchResult::Found ? FollowReport::Fix : FollowReport::Missed;
+  app_ui_follow_report(report);
+}
+
+const AppHost kHost = {host_lookup,   host_settings_changed, host_open_settings, host_play_cue,
+                       host_wake,     host_photo,            host_follow_start,  host_follow_stop};
 
 // ------------------------------------------------------- the settings sheet ---
 // The sheet is the panel's own. Here its device half is invented: a WiFi
@@ -378,6 +485,40 @@ int shots(const char* dir) {
   s_settings.range_nm = 250;
   app_ui_settings_changed();
   shot(dir, "main_250nm");
+
+  // Finding a flight and following it across the Atlantic.
+  app_ui_open_search();
+  for (const char* key : {"B", "A", "1", "1", "7"}) app_ui_search_key(key);
+  settle(3);
+  shot(dir, "follow_search");
+  app_ui_follow("BA117");
+  settle(3);
+  follow_step();
+  for (int i = 0; i < 20; ++i) {   // a quarter of an hour of fixes
+    s_clock_ms += 45000;
+    s_fol.next_ms = s_clock_ms;
+    settle(1);
+    follow_step();
+  }
+  settle(5);
+  shot(dir, "follow");
+  for (int i = 0; i < 3; ++i) app_ui_step_range(1);
+  settle(5);
+  shot(dir, "follow_wide");
+  // Out of reach of the receivers for an hour and a half.
+  s_clock_ms += 90 * 60 * 1000;
+  settle(5);
+  shot(dir, "follow_estimated");
+  app_ui_step_range(-1);
+  app_ui_step_range(-1);
+  settle(5);
+  shot(dir, "follow_estimated_near");
+  app_ui_follow("XX999");
+  settle(3);
+  follow_step();
+  settle(3);
+  shot(dir, "follow_not_found");
+  app_ui_stop_following();
   s_settings.range_nm = 10;
   app_ui_settings_changed();
   shot(dir, "main_10nm");
@@ -419,6 +560,10 @@ int main(int argc, char** argv) {
   // --demo plays a tap-through by itself, for recording: an aircraft is opened
   // after a few seconds and tracked a few seconds later.
   bool demo = false;
+  // --follow FLIGHT finds a flight and follows it, as if it had been typed.
+  // --map N steps the map out (or in) N times; --lose S makes the mock flight go quiet.
+  const char* follow_query = nullptr;
+  int follow_zoom = 0;
   uint32_t demo_hex = 0;
   int demo_step = 0;
   // A sample home in southern England, used when none is given.
@@ -431,6 +576,9 @@ int main(int argc, char** argv) {
     else if (!strcmp(argv[i], "--emergency")) s_mock.emergency = true;
     else if (!strcmp(argv[i], "--shot") && i + 1 < argc) shot_dir = argv[++i];
     else if (!strcmp(argv[i], "--demo")) demo = true;
+    else if (!strcmp(argv[i], "--follow") && i + 1 < argc) follow_query = argv[++i];
+    else if (!strcmp(argv[i], "--lose") && i + 1 < argc) s_fol.lose_after_s = atoi(argv[++i]);
+    else if (!strcmp(argv[i], "--map") && i + 1 < argc) follow_zoom = atoi(argv[++i]);
     else if (!strcmp(argv[i], "--range") && i + 1 < argc) s_settings.range_nm = static_cast<uint16_t>(atoi(argv[++i]));
     else if (!strcmp(argv[i], "--types")) s_settings.label_line = LabelLine::Type;
     else if (!strcmp(argv[i], "--live") && i + 1 < argc) {
@@ -452,6 +600,18 @@ int main(int argc, char** argv) {
   app_ui_begin(lv_scr_act(), &s_store, &s_settings, &s_alerts, &kHost);
   sheet_begin(true);
 
+  if (shot_dir && s_live && follow_query) {
+    // A real flight, found and looked up, as one picture.
+    app_ui_follow(follow_query);
+    settle(3);
+    follow_step();
+    for (int i = 0; i < follow_zoom; ++i) app_ui_step_range(1);
+    for (int i = 0; i > follow_zoom; --i) app_ui_step_range(-1);
+    settle(5);
+    shot(shot_dir, "live_follow");
+    sim_backend_end();
+    return 0;
+  }
   if (shot_dir && s_live) {
     // One real reading and one real lookup, as pictures: the nearest aircraft
     // with a callsign is opened.
@@ -479,7 +639,16 @@ int main(int argc, char** argv) {
   while (sim_backend_pump()) {
     s_clock_ms = 1000 + lv_tick_elaps(start);
     const uint32_t every = s_live ? s_settings.poll_s * 1000u : 2000u;
-    if (!polled || s_clock_ms - last_poll >= every) {
+    if (follow_query != nullptr && s_clock_ms > 3000) {
+      app_ui_follow(follow_query);
+      for (int i = 0; i < follow_zoom; ++i) app_ui_step_range(1);
+      for (int i = 0; i > follow_zoom; --i) app_ui_step_range(-1);
+      follow_query = nullptr;
+    }
+    if (s_fol.on) {
+      // While a flight is followed the aircraft near home are not asked for.
+      follow_step();
+    } else if (!polled || s_clock_ms - last_poll >= every) {
       polled = true;
       last_poll = s_clock_ms;
       poll((s_clock_ms - 1000) / 1000.0);

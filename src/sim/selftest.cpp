@@ -13,6 +13,7 @@
 #include "core/feed_plan.h"
 #include "core/lookup.h"
 #include "core/photo.h"
+#include "core/follow.h"
 #include "core/format.h"
 #include "core/geo.h"
 #include "core/mock_traffic.h"
@@ -191,6 +192,148 @@ void test_photo() {
   check(!photo_decode(reinterpret_cast<const uint8_t*>("not a jpeg at all"), 17, 376, 196, &image) && !image.pixels, "rubbish does not decode");
 }
 
+// Answers from a table, and remembers what was asked.
+class FakeFetcher : public Fetcher {
+ public:
+  struct Answer { const char* part; int status; std::string body; };
+  std::vector<Answer> answers;
+  std::vector<std::string> asked;
+  int get(const char* url, const char** body, size_t* length) override {
+    asked.push_back(url);
+    for (const Answer& a : answers) {
+      if (strstr(url, a.part) != nullptr) {
+        last_ = a.body;
+        *body = last_.data();
+        *length = last_.size();
+        return a.status;
+      }
+    }
+    return 0;
+  }
+ private:
+  std::string last_;
+};
+
+void test_follow() {
+  char q[12];
+  check(search_clean(" ba 117 ", q, sizeof q) && !strcmp(q, "BA117"), "a search is tidied to capitals without spaces");
+  check(search_clean("g-viix", q, sizeof q) && !strcmp(q, "G-VIIX"), "a registration keeps its hyphen");
+  check(!search_clean("A", q, sizeof q) && !search_clean("BA*1", q, sizeof q) && !search_clean("ABCDEFGHI", q, sizeof q),
+        "too short, too long or odd characters are refused");
+  check(search_is_flight_number("BA117") && search_is_flight_number("U22153") && search_is_flight_number("5X12"),
+        "flight numbers are recognised");
+  check(!search_is_flight_number("BAW117") && !search_is_flight_number("EZY96BA") && !search_is_flight_number("G-VIIX") &&
+        !search_is_flight_number("12345"), "callsigns and registrations are not flight numbers");
+  char url[96];
+  search_url(FeedProvider::AdsbFi, SearchKind::Registration, "G-VIIX", url, sizeof url);
+  check(!strcmp(url, "https://opendata.adsb.fi/api/v2/registration/G-VIIX"), "adsb.fi registration address");
+  search_url(FeedProvider::AdsbLol, SearchKind::Registration, "G-VIIX", url, sizeof url);
+  check(!strcmp(url, "https://api.adsb.lol/v2/reg/G-VIIX"), "adsb.lol registration address");
+  search_url(FeedProvider::AdsbLol, SearchKind::Callsign, "BAW117", url, sizeof url);
+  check(!strcmp(url, "https://api.adsb.lol/v2/callsign/BAW117"), "adsb.lol callsign address");
+
+  const std::string none = "{\"ac\":[],\"msg\":\"No error\",\"now\":1797147700002,\"total\":0}";
+  const std::string one = "{\"ac\":[{\"hex\":\"400a17\",\"flight\":\"BAW117  \",\"r\":\"G-VIIX\",\"t\":\"B772\","
+                          "\"alt_baro\":38000,\"gs\":478.0,\"track\":265.0,\"lat\":53.1,\"lon\":-20.5,\"seen_pos\":0.4}],"
+                          "\"now\":1797147700002,\"total\":1}";
+  const std::string route = "{\"response\":{\"flightroute\":{\"callsign\":\"BA117\",\"callsign_icao\":\"BAW117\","
+                            "\"airline\":{\"name\":\"British Airways\"},\"origin\":{\"iata_code\":\"LHR\",\"latitude\":51.47,"
+                            "\"longitude\":-0.46},\"destination\":{\"iata_code\":\"JFK\",\"latitude\":40.64,\"longitude\":-73.78}}}}";
+  AircraftFix fix;
+  {
+    FakeFetcher f;
+    f.answers = {{"v2/callsign/BAW117", 200, one}, {"v2/callsign/BA117", 200, none}, {"adsbdb.com/v0/callsign/BA117", 200, route}};
+    check(flight_search("BA117", FeedProvider::AdsbFi, f, &fix) == SearchResult::Found && fix.hex == 0x400A17,
+          "a flight number is found under the callsign it is flown as");
+    check(f.asked.size() == 3 && f.asked[1].find("adsbdb") != std::string::npos, "by asking the route database for that callsign");
+  }
+  {
+    FakeFetcher f;
+    f.answers = {{"registration/G-VIIX", 200, one}};
+    check(flight_search("G-VIIX", FeedProvider::AdsbFi, f, &fix) == SearchResult::Found && f.asked.size() == 1,
+          "a registration is asked for as one, at once");
+  }
+  {
+    FakeFetcher f;
+    f.answers = {{"opendata.adsb.fi", 200, none}};
+    check(flight_search("XYZ999", FeedProvider::AdsbFi, f, &fix) == SearchResult::NotFound, "nothing by that name is not found");
+    FakeFetcher dead;
+    check(flight_search("XYZ999", FeedProvider::AdsbFi, dead, &fix) == SearchResult::Failed, "no answer at all is a failure, not 'not found'");
+    check(flight_refresh(0x400A17, FeedProvider::AdsbFi, f, &fix) == SearchResult::NotFound &&
+          f.asked.back() == "https://opendata.adsb.fi/api/v2/hex/400a17", "a followed flight is asked after by its address");
+  }
+
+  std::string file;
+  if (read_file("test/fixtures/adsbdb_aircraft_route.json", &file)) {
+    const LookupInfo info = lookup_parse(file.data(), file.size());
+    check(info.has_from && info.has_to && fabs(info.to_lat - 40.6398) < 0.01 && fabs(info.to_lon + 73.7789) < 0.01,
+          "a route lookup keeps where the airports are");
+    check(!strcmp(info.callsign_icao, "BAW117"), "and the callsign the flight is flown under");
+  }
+
+  // Following: live, then out of reach, then arrived.
+  const geo::LatLon lhr{51.4706, -0.46194}, jfk{40.6398, -73.7789};
+  FlightFollow follow;
+  follow.set_home({52.0567, 1.1482});
+  check(follow.state(0) == FlightFollow::State::Off, "nothing is followed to begin with");
+  follow.start("BA117");
+  check(follow.state(1000) == FlightFollow::State::Searching, "a search is under way once started");
+  FollowReport report;
+  report.kind = FollowReport::NotFound;
+  follow.report(report, 2000);
+  check(follow.state(2000) == FlightFollow::State::NotFound && !follow.has_aircraft(), "not found is remembered");
+
+  follow.start("BA117");
+  report.kind = FollowReport::Found;
+  report.fix.hex = 0x400A17;
+  snprintf(report.fix.flight, sizeof report.fix.flight, "BAW117");
+  report.fix.lat = 53.1; report.fix.lon = -20.5; report.fix.has_pos = true;
+  report.fix.alt_ft = 38000; report.fix.gs = 480; report.fix.track = 265;
+  const uint32_t t0 = 100000;
+  follow.report(report, t0);
+  check(follow.state(t0) == FlightFollow::State::Live && follow.hex() == 0x400A17, "a flight found is live");
+  check(follow.aircraft().dist_nm > 700 && follow.aircraft().dist_nm < 900, "its distance from home is worked out");
+  const geo::LatLon soon = follow.position_at(t0 + 60000);
+  check(fabs(geo::distance_nm({53.1, -20.5}, soon) - 8.0) < 0.2, "between fixes it is carried forward at its speed");
+  check(follow.to_go_nm(t0) < 0 && follow.progress(t0) < 0 && follow.minutes_left(t0) < 0, "with no route, nothing is said of the way to go");
+
+  // Twenty minutes of silence with no route known: guessed on its heading, then given up.
+  check(follow.state(t0 + 20 * 60000) == FlightFollow::State::Estimated, "silence turns it into an estimate");
+  check(follow.state(t0 + 40 * 60000) == FlightFollow::State::Lost, "with no route the guess is given up after half an hour");
+
+  follow.set_route(true, lhr, "LHR", true, jfk, "JFK");
+  const double left0 = follow.to_go_nm(t0);
+  check(left0 > 2100 && left0 < 2400 && follow.progress(t0) > 0.2 && follow.progress(t0) < 0.35, "with a route, the way to go is known");
+  const uint32_t hour = 3600000;
+  check(follow.state(t0 + hour) == FlightFollow::State::Estimated, "an hour unheard it is still estimated along its route");
+  const geo::LatLon est = follow.position_at(t0 + hour);
+  check(fabs(geo::distance_nm({53.1, -20.5}, est) - 480) < 2 && fabs(follow.to_go_nm(t0 + hour) - (left0 - 480)) < 2,
+        "the estimate moves toward the destination at the speed last seen");
+  check(follow.minutes_left(t0 + hour) < follow.minutes_left(t0), "and the time left runs down");
+  check(follow.state(t0 + 6 * hour) == FlightFollow::State::Arrived, "long enough unheard, it should have arrived");
+  const geo::LatLon end = follow.position_at(t0 + 6 * hour);
+  check(geo::distance_nm(end, jfk) < 0.1, "and the estimate stops at the destination");
+
+  // Heard again: live, from where it really is.
+  report.kind = FollowReport::Fix;
+  report.fix.lat = 47.0; report.fix.lon = -52.0;
+  follow.report(report, t0 + 3 * hour);
+  check(follow.state(t0 + 3 * hour) == FlightFollow::State::Live && follow.track().size() == 2, "heard again, it is live and the track grows");
+  // A feed still listing it with a position minutes old is not news of where it is.
+  report.fix.seen_pos = 600;
+  report.fix.lat = 46.0;
+  follow.report(report, t0 + 3 * hour + 120000);
+  check(follow.state(t0 + 3 * hour + 120000) == FlightFollow::State::Estimated && follow.track().size() == 2 &&
+        fabs(follow.aircraft().lat - 47.0) < 1e-6, "a stale position from the feed does not count as hearing it");
+  report.fix.seen_pos = 0;
+  report.fix.on_ground = true;
+  report.fix.lat = 40.64; report.fix.lon = -73.78;
+  follow.report(report, t0 + 5 * hour);
+  check(follow.state(t0 + 9 * hour) == FlightFollow::State::Landed, "on the ground, it has landed and stays so");
+  follow.stop();
+  check(follow.state(0) == FlightFollow::State::Off && !follow.has_aircraft(), "stopping forgets the flight");
+}
+
 void test_store() {
   AircraftStore store;
   const geo::LatLon home{51.28, -0.78};
@@ -315,6 +458,7 @@ int selftest_run() {
   test_lookup();
   test_feed_plan();
   test_photo();
+  test_follow();
   test_store();
   test_alerts();
   test_format();

@@ -11,6 +11,7 @@
 
 #include "core/aircraft.h"
 #include "core/feed_plan.h"
+#include "core/follow.h"
 #include "core/lookup.h"
 #include "core/photo.h"
 
@@ -47,6 +48,14 @@ void poller_request_photo(uint32_t hex, int box_w, int box_h);
 // The photograph, once: the caller owns the pixels. An image with no pixels
 // means there is none. False when nothing has arrived since the last call.
 bool poller_take_photo(uint32_t* hex, PhotoImage* out);
+
+// Find one flight anywhere and keep asking where it is. While this is on, the
+// aircraft near home are not read: one stream of requests, not two.
+void poller_follow_start(const char* query);
+void poller_follow_stop();
+// What has been learnt about the followed flight since the last call, one
+// report at a time. False when there is nothing new.
+bool poller_take_follow(FollowReport* out);
 
 // The answer to a lookup, once. False when none has arrived since the last call.
 bool poller_take_lookup(uint32_t* hex, LookupInfo* out);

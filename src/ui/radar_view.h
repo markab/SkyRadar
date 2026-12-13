@@ -13,6 +13,7 @@
 
 #include "core/aircraft.h"
 #include "core/alert_engine.h"
+#include "core/follow.h"
 #include "core/settings_model.h"
 
 struct RadarState {
@@ -24,6 +25,10 @@ struct RadarState {
   uint32_t only_hex = 0;        // tracking: draw this one alone, with its full track
   bool show_alert_ring = false; // the military alert distance, while an alert is up
   uint32_t now_ms = 0;
+  // Following one flight anywhere: the scope becomes a map that moves with
+  // it, and nothing from the store is drawn. `range_nm` is then the distance
+  // from the aircraft to the ring.
+  const FlightFollow* follow = nullptr;
 };
 
 typedef void (*RadarTapHandler)(uint32_t hex);  // 0 = tapped empty scope

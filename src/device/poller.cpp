@@ -53,6 +53,14 @@ struct LookupAnswer {
   uint32_t hex = 0;
   LookupInfo info;
 } s_lookup_answer;
+// The flight being followed. `query` is what to search for; once found, `hex`
+// is what to ask after.
+struct FollowTask {
+  bool on = false;
+  bool searching = false;
+  char query[12] = "";
+} s_follow;
+std::vector<FollowReport> s_follow_reports;
 struct PhotoRequest {
   bool pending = false;
   uint32_t hex = 0;
@@ -252,8 +260,44 @@ void photo_once(uint32_t hex, int box_w, int box_h, bool online) {
   xSemaphoreGive(s_lock);
 }
 
+// Fetches for the search: the task's own GET, never faster than the feeds allow.
+class PacedFetcher : public Fetcher {
+ public:
+  int get(const char* url, const char** body, size_t* length) override {
+    const uint32_t since = millis() - last_ms_;
+    if (last_ms_ != 0 && since < MIN_GAP_MS) {
+      vTaskDelay(pdMS_TO_TICKS(MIN_GAP_MS - since));
+    }
+    const int http = http_get(url, length);
+    last_ms_ = millis();
+    *body = s_body;
+    return http > 0 ? http : 0;
+  }
+
+ private:
+  uint32_t last_ms_ = 0;
+};
+
+void follow_tell(const FollowReport& report) {
+  xSemaphoreTake(s_lock, portMAX_DELAY);
+  // The screen takes these every pass; a backlog means it has stopped caring.
+  if (s_follow.on && s_follow_reports.size() < 8) {
+    s_follow_reports.push_back(report);
+  }
+  xSemaphoreGive(s_lock);
+}
+
+// The other feed, for one more try when the first gives no answer and the
+// owner has not fixed the choice.
+FeedProvider other_feed(FeedProvider provider) {
+  return provider == FeedProvider::AdsbFi ? FeedProvider::AdsbLol : FeedProvider::AdsbFi;
+}
+
 void poll_task(void*) {
   FeedPlan plan;
+  PacedFetcher fetcher;
+  uint32_t follow_hex = 0;
+  uint32_t follow_next_ms = 0;
   uint32_t next_poll_ms = 0;
   uint32_t last_request_ms = 0;
   bool polled = false;
@@ -276,6 +320,11 @@ void poll_task(void*) {
     s_photo_request.pending = false;
     wake = s_wake;
     s_wake = false;
+    const bool following = s_follow.on;
+    const bool searching = s_follow.searching;
+    char query[sizeof(s_follow.query)];
+    memcpy(query, s_follow.query, sizeof(query));
+    s_follow.searching = false;
     xSemaphoreGive(s_lock);
 
     if (lookup.pending) {
@@ -300,7 +349,47 @@ void poll_task(void*) {
     }
     const bool due = !polled || static_cast<int32_t>(millis() - next_poll_ms) >= 0;
     const bool spaced = !polled || millis() - last_request_ms >= MIN_GAP_MS;
-    if (online && settings.has_home && due && spaced) {
+    if (following) {
+      const FeedProvider first = plan.provider(settings, millis());
+      const bool may_switch = settings.feed == FeedChoice::Automatic;
+      FollowReport report;
+      if (searching) {
+        follow_hex = 0;
+        SearchResult result = online ? flight_search(query, first, fetcher, &report.fix)
+                                     : SearchResult::Failed;
+        if (result == SearchResult::Failed && online && may_switch) {
+          result = flight_search(query, other_feed(first), fetcher, &report.fix);
+        }
+        report.kind = result == SearchResult::Found    ? FollowReport::Found
+                      : result == SearchResult::Failed ? FollowReport::Failed
+                                                       : FollowReport::NotFound;
+        Serial.printf("[follow] %s: %s\n", query,
+                      result == SearchResult::Found    ? report.fix.flight
+                      : result == SearchResult::Failed ? "the feed did not answer"
+                                                       : "not found");
+        if (result == SearchResult::Found) {
+          follow_hex = report.fix.hex;
+          follow_next_ms = millis() + settings.poll_s * 1000u;
+        }
+        follow_tell(report);
+      } else if (follow_hex != 0 && online &&
+                 static_cast<int32_t>(millis() - follow_next_ms) >= 0) {
+        SearchResult result = flight_refresh(follow_hex, first, fetcher, &report.fix);
+        if (result == SearchResult::Failed && may_switch) {
+          result = flight_refresh(follow_hex, other_feed(first), fetcher, &report.fix);
+        }
+        // Heard: as often as the owner's interval. Not heard: twice a minute
+        // is plenty to notice it coming back.
+        const uint32_t wait_s = result == SearchResult::Found ? settings.poll_s : 30;
+        follow_next_ms = millis() + (wait_s < 5 ? 5 : wait_s) * 1000u;
+        if (result != SearchResult::Failed) {
+          report.kind = result == SearchResult::Found ? FollowReport::Fix : FollowReport::Missed;
+          follow_tell(report);
+        }
+      }
+      // The aircraft near home are read again as soon as following stops.
+      next_poll_ms = millis();
+    } else if (online && settings.has_home && due && spaced) {
       polled = true;
       last_request_ms = millis();
       poll_once(settings, &plan);
@@ -374,6 +463,45 @@ void poller_request_lookup(uint32_t hex, const char* flight) {
            flight != nullptr ? flight : "");
   xSemaphoreGive(s_lock);
   xTaskNotifyGive(s_task);
+}
+
+void poller_follow_start(const char* query) {
+  if (s_task == nullptr) {
+    return;
+  }
+  xSemaphoreTake(s_lock, portMAX_DELAY);
+  s_follow.on = true;
+  s_follow.searching = true;
+  snprintf(s_follow.query, sizeof(s_follow.query), "%s", query);
+  s_follow_reports.clear();
+  xSemaphoreGive(s_lock);
+  xTaskNotifyGive(s_task);
+}
+
+void poller_follow_stop() {
+  if (s_task == nullptr) {
+    return;
+  }
+  xSemaphoreTake(s_lock, portMAX_DELAY);
+  s_follow.on = false;
+  s_follow.searching = false;
+  s_follow_reports.clear();
+  xSemaphoreGive(s_lock);
+  xTaskNotifyGive(s_task);
+}
+
+bool poller_take_follow(FollowReport* out) {
+  if (s_lock == nullptr) {
+    return false;
+  }
+  xSemaphoreTake(s_lock, portMAX_DELAY);
+  const bool have = !s_follow_reports.empty();
+  if (have) {
+    *out = s_follow_reports.front();
+    s_follow_reports.erase(s_follow_reports.begin());
+  }
+  xSemaphoreGive(s_lock);
+  return have;
 }
 
 void poller_request_photo(uint32_t hex, int box_w, int box_h) {
