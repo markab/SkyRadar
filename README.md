@@ -2,7 +2,7 @@
 
 A radar of the aircraft overhead, on a 9-inch touchscreen. SkyRadar is firmware for the
 Elecrow CrowPanel Advanced 9″ ESP32-P4 that reads live ADS-B positions from free community
-feeds, or from your own receiver, and draws them around your home: a radar scope with a
+feeds, or from your own receiver, and draws them around your chosen location: a radar scope with a
 list beside it, the details and a photograph of any aircraft you tap, a mode that tracks
 one aircraft, a moving map that follows one flight anywhere in the world, and an alert
 when a military aircraft or an emergency comes into range.
@@ -35,7 +35,7 @@ when a military aircraft or an emergency comes into range.
 
 ## What it does
 
-- **Radar** centred on your home, north up, with range rings, coastline, country borders
+- **Radar** centred on the location you choose, north up, with range rings, coastline, country borders
   and airports. Seven ranges from 5 to 250 nautical miles. Aircraft are coloured by
   altitude and leave trails.
 - **List** of what is in range, nearest first, with altitude, speed, distance and bearing.
@@ -100,7 +100,7 @@ Two buttons lead on from here: **Track** and **Follow**.
 
 <p align="center"><img src="docs/img/sim-tracking.png" width="720" alt="Tracking one aircraft on the radar"></p>
 
-Track keeps the radar on your home and shows only that aircraft: its whole path since you
+Track keeps the radar on your chosen location and shows only that aircraft: its whole path since you
 chose it, an altitude profile, and a range that widens and narrows to keep it in view.
 
 ### Follow, and Find a flight
@@ -185,11 +185,11 @@ the on-screen keyboard and tap **Join**.
 It remembers up to five networks and joins the strongest in range. It needs a **2.4 GHz**
 network: the ESP32-C6 that provides the panel's WiFi does not do 5 GHz.
 
-### 4. Tell it where home is
+### 4. Choose the centre of the radar
 
 Once it is on the network, the panel opens Settings at **Data**. Tap **Latitude** and
-**Longitude** and enter them on the keypad. That is the centre of the radar. Aircraft
-appear a few seconds later.
+**Longitude** and enter them on the keypad. It can be anywhere: your home, an airport,
+somewhere you are visiting. The panel calls it Home. Aircraft appear a few seconds later.
 
 <p align="center"><img src="docs/img/sim-settings-keypad.png" width="480" alt="Entering the latitude"></p>
 
