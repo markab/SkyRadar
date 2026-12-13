@@ -1,6 +1,6 @@
 # Where the build stands
 
-Last updated 2026-12-12, on the `dev` branch. [`PLAN.md`](PLAN.md) is the design; this page
+Last updated 2026-12-13, on the `dev` branch. [`PLAN.md`](PLAN.md) is the design; this page
 says how much of it exists, what was measured, and where the build departs from the plan.
 
 ## In one paragraph
@@ -27,7 +27,8 @@ the panel has not arrived. Nothing about the 9-inch hardware is confirmed yet.
   seven range steps from 5 to 250 nm, tap an aircraft to open it.
 - **List** beside it, nearest first, with distance and bearing. Alerting aircraft are pinned.
 - **Detail**: operator, type, route (from adsbdb), altitude, speed, climb, heading, squawk,
-  distance. A Track button.
+  distance. A photograph from planespotters.net, shown whole with "© photographer" and a QR
+  code linking back to its page. Track and Follow buttons.
 - **Tracking**: only that aircraft, its whole track since it was selected, an altitude profile,
   and a range that follows it.
 - **Alerts**: a military aircraft inside the chosen range (or anywhere on the radar), and
@@ -122,10 +123,22 @@ send `dbFlags`, which the military alert rests on; adsb.fi also sends the long t
   run against the receiver itself or on the panel. Whether the panel can resolve the
   receiver's name depends on the home network's DNS; its IP address always works. The
   military flag there needs the receiver to carry the aircraft database (`dbFlags`).
+- Photographs: planespotters.net's terms define a thumbnail as at most 200 pixels on its
+  longest side. The panel asks their API for its "large" thumbnail (420 by 280) and scales it
+  to fit; whether that is within the terms is the owner's call. The small one is a one-line
+  change in `src/core/photo.cpp`.
 - Photographs on the panel itself: downloaded and decoded in the simulator against the live
   service, compiled for the panel, never run on it.
-- Publishing: no release workflow, no version bump, nothing on `main`. These wait for the
-  owner's say-so.
+- The V2.0 board: its build (`panel-v2`) compiles, with the revision 3 chip target and an
+  ES8311 codec set-up written from Espressif's driver. Never run. Whether LOW still enables
+  the amplifier on V2.0 is taken from the schematic's net names, not proven.
+- Publishing: the release workflow, packaging and installer page are in place and the
+  packaging has been run by hand (each `merged.bin` matches PlatformIO's own image). The
+  workflow has never run on `main`; Pages is off; the repository is private and has no
+  licence. No version bump, nothing on `main`. These wait for the owner's say-so
+  ([`RELEASING.md`](RELEASING.md)).
+- The updater on the panel: SigenStorPanel's code with its memory handling, compiled, never
+  run here. How much internal RAM is free when an install starts is not measured.
 - The route database is only as good as its callsign table: a callsign reused for another
   flight shows the old route.
 

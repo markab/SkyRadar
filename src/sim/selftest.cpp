@@ -279,7 +279,7 @@ void test_follow() {
   // Following: live, then out of reach, then arrived.
   const geo::LatLon lhr{51.4706, -0.46194}, jfk{40.6398, -73.7789};
   FlightFollow follow;
-  follow.set_home({52.0567, 1.1482});
+  follow.set_home({51.5, -0.12});
   check(follow.state(0) == FlightFollow::State::Off, "nothing is followed to begin with");
   follow.start("BA117");
   check(follow.state(1000) == FlightFollow::State::Searching, "a search is under way once started");
@@ -424,7 +424,7 @@ void test_local_feed() {
     check(vkg && !strcmp(vkg->flight, "VKG314") && !strcmp(vkg->type, "A21N") && !strcmp(vkg->category, "A3") &&
           fabsf(vkg->track - 218) < 0.1f, "with the type, the category and a worked-out heading");
     check(mil && mil->military, "and the military flag when the receiver has the database");
-    feed_trim(&fixes, {52.0567, 1.1482}, 62);
+    feed_trim(&fixes, {52.0, 1.5}, 62);
     check(fixes.size() == 1 && fixes[0].hex == 0x43C6F1, "what lies beyond the radar's reach is dropped");
   } else printf("skip  readsb_local.json (not found)\n");
 

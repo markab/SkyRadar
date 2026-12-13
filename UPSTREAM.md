@@ -9,12 +9,18 @@ be carried across in either direction.
 Unchanged:
 
 - `include/lv_conf.h`, `include/puck_lv_mem.h`, `src/psram_alloc.h`
-- `src/ui/fonts/puck_font_*.c`, `tools/generate_fonts.sh`
 - `src/display.h`, `src/display_dsi.*`, `src/display_rotation.*`
 - `src/touch.h`, `src/touch_gt911.cpp`
 - `src/presence_parse.*`, `src/button_gesture.*`, `src/screen_window.*`
 
 Adapted:
+
+- `src/ui/fonts/puck_font_*.c`, `tools/generate_fonts.sh` (the copyright sign added, for
+  photographers' credits)
+- `.github/workflows/ci.yml` (from `build.yml`), `tools/package_release.sh`,
+  `web/installer/index.html`, `docs/RELEASING.md`: the release pipeline, for two boards
+- `tools/vendor_installer_deps.sh` and what it mirrors, `web/installer/vendor/esp-web-tools/`
+  ([ESP Web Tools](https://github.com/esphome/esp-web-tools) 10.4.0, Apache-2.0), unchanged
 
 - `src/sim/sim_backend.*` (window title, a software renderer when there is no GPU)
 - `src/board_crowpanel_90.h` (from the 10.1 inch board file), `src/board_config.h`
