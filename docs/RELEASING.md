@@ -8,10 +8,15 @@ One workflow, `.github/workflows/ci.yml`, carried over from SigenStorPanel:
 | A push to `main` | The firmware is also packaged, and the installer is published to Pages with it, once Pages is switched on (below) |
 | A `v*` tag | A GitHub Release is also cut, with the images for both boards attached |
 
-0.1.0 is the first release: `main` and the tag `v0.1.0` are the same commit, Pages serves
-the installer, and the Release carries the four images. The path from a push to `main` to
-the published installer and Release has run end to end; a panel taking an update over
-Wi-Fi from it has not yet been seen.
+0.1.0 was the first release and 0.1.1 the second. For each, `main` and its tag are the
+same commit, Pages serves the installer, and the Release carries the four images. The
+path from a push to `main` to the published installer and Release has run end to end.
+0.1.1 is the first version a panel in use can be offered over Wi-Fi.
+
+This session of Claude cannot push tags or create Releases. A Release is drafted from the
+owner's own machine (`gh release create vX.Y.Z --draft --target <commit on main>`) and
+published by the owner; publishing creates the tag, which starts the workflow that
+attaches the images.
 
 ## Two boards, two builds
 
