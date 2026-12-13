@@ -161,8 +161,8 @@ void host_request_photo(uint32_t hex) {
   poller_request_photo(hex, kPhotoBoxW, kPhotoBoxH);
 }
 
-void host_follow_start(const char* query) {
-  poller_follow_start(query);
+void host_follow_start(const char* query, uint32_t hex) {
+  poller_follow_start(query, hex);
 }
 
 void host_follow_stop() {

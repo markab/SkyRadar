@@ -83,6 +83,8 @@ send `dbFlags`, which the military alert rests on; adsb.fi also sends the long t
     on its last heading and is given up after half an hour.
   - While a flight is followed the aircraft near home are **not** read, so there are no
     military or emergency alerts until following stops.
+  - An aircraft open on the radar has a "Follow" button beside "Track": the map takes over
+    from where the radar was, with no search and with the track already held.
   - Nothing is remembered across a restart.
 - **Symbols by type** (not in the plan; added at the owner's request). A switch on the Radar
   page, off by default, draws an outline for the kind of aircraft in place of the dart:

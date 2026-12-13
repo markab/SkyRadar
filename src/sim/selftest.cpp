@@ -333,6 +333,20 @@ void test_follow() {
   check(follow.state(t0 + 9 * hour) == FlightFollow::State::Landed, "on the ground, it has landed and stays so");
   follow.stop();
   check(follow.state(0) == FlightFollow::State::Off && !follow.has_aircraft(), "stopping forgets the flight");
+
+  // Taken over from the radar: found at once, with the track it had.
+  Aircraft known;
+  known.hex = 0x406C2D;
+  snprintf(known.flight, sizeof known.flight, "EXS71B");
+  known.lat = 51.0; known.lon = -1.2; known.has_pos = true;
+  known.alt_ft = 37000; known.gs = 440; known.track = 175;
+  known.fix_ms = 500000 - 4000;
+  const std::vector<TrailPoint> tail = {{51.3f, -1.25f, 37000, 380000}, {51.15f, -1.22f, 37000, 440000}};
+  follow.adopt(known, tail, 500000);
+  check(follow.state(500000) == FlightFollow::State::Live && follow.hex() == 0x406C2D && !strcmp(follow.query(), "EXS71B"),
+        "an aircraft on the radar is followed without a search");
+  check(follow.track().size() == 2 && follow.silent_ms(500000) >= 3900 && follow.silent_ms(500000) <= 4100,
+        "and keeps the track and the age of its last position");
 }
 
 void test_symbols() {

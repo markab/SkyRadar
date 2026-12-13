@@ -443,17 +443,27 @@ void map_draw(lv_draw_ctx_t* ctx, lv_coord_t ox, lv_coord_t oy, const geo::Proje
     return x >= ox && x < ox + kScopeSize && y >= oy && y < oy + kScopeSize;
   };
   // A great circle between two places, in short straight pieces.
+  // Only the stretch within a few screens of the middle is worked out, so the
+  // dashes stay the same length however long the route is.
+  const double reach_nm = 3.0 * kScopeRadius / proj.px_per_nm;
   auto great_circle = [&](geo::LatLon a, geo::LatLon b, uint32_t rgb, lv_coord_t width, bool dashed) {
-    const double total = geo::distance_nm(a, b);
-    if (total < 0.5) return;
+    const double whole = geo::distance_nm(a, b);
+    if (whole < 0.5) return;
     const double bearing = geo::bearing_deg(a, b);
-    const int pieces = total * proj.px_per_nm > 600 ? 64 : 24;
+    const double along = geo::distance_nm(a, proj.home);
+    const double from_nm = along - reach_nm > 0 ? along - reach_nm : 0;
+    const double to_nm = along + reach_nm < whole ? along + reach_nm : whole;
+    if (to_nm <= from_nm) return;
+    const double total = to_nm - from_nm;
+    int pieces = static_cast<int>(total * proj.px_per_nm / 12.0);
+    pieces = pieces < 8 ? 8 : pieces > 160 ? 160 : pieces;
+    const geo::LatLon first = from_nm > 0 ? geo::destination(a, bearing, from_nm) : a;
     lv_coord_t px = 0, py = 0;
-    bool have = place(a, &px, &py);
+    bool have = place(first, &px, &py);
     for (int i = 1; i <= pieces; ++i) {
       // Every other piece is left out for a dashed line: LVGL only dashes
       // lines that are level or upright.
-      const geo::LatLon at = i == pieces ? b : geo::destination(a, bearing, total * i / pieces);
+      const geo::LatLon at = (i == pieces && to_nm >= whole) ? b : geo::destination(a, bearing, from_nm + total * i / pieces);
       lv_coord_t x, y;
       const bool here = place(at, &x, &y);
       if (have && here && (!dashed || (i % 2) == 1) && (on_screen(x, y) || on_screen(px, py)))

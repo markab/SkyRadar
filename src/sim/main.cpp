@@ -131,6 +131,7 @@ struct SimFollow {
   uint32_t start_ms = 0;
   uint32_t next_ms = 0;
   int lose_after_s = -1;   // the mock flight goes quiet this long after it is found
+  bool local = false;      // taken over from the radar: the mock sky goes on supplying it
 } s_fol;
 
 class CurlFetcher : public Fetcher {
@@ -169,10 +170,13 @@ AircraftFix mock_follow_fix(uint32_t since_ms) {
   return fix;
 }
 
-void host_follow_start(const char* query) {
+void host_follow_start(const char* query, uint32_t hex) {
   s_fol.on = true;
-  s_fol.searching = true;
-  s_fol.hex = 0;
+  s_fol.searching = hex == 0;
+  s_fol.hex = hex;
+  s_fol.local = hex != 0;
+  s_fol.start_ms = s_clock_ms;
+  s_fol.next_ms = s_clock_ms + 2000;
   snprintf(s_fol.query, sizeof s_fol.query, "%s", query);
 }
 void host_follow_stop() { s_fol.on = false; }
@@ -212,8 +216,18 @@ void follow_step() {
   } else {
     const uint32_t since = s_clock_ms - s_fol.start_ms;
     const bool quiet = s_fol.lose_after_s >= 0 && since > static_cast<uint32_t>(s_fol.lose_after_s) * 1000u;
-    report.fix = mock_follow_fix(since);
     result = quiet ? SearchResult::NotFound : SearchResult::Found;
+    if (s_fol.local) {
+      // One of the mock sky's own: ask the mock sky where it has got to.
+      std::vector<AircraftFix> fixes;
+      mock_traffic({s_settings.home_lat, s_settings.home_lon}, (s_clock_ms - 1000) / 1000.0, s_mock, &fixes);
+      result = SearchResult::NotFound;
+      for (const AircraftFix& fix : fixes) {
+        if (fix.hex == s_fol.hex) { report.fix = fix; result = SearchResult::Found; }
+      }
+    } else {
+      report.fix = mock_follow_fix(since);
+    }
   }
   if (result == SearchResult::Failed) return;
   report.kind = result == SearchResult::Found ? FollowReport::Fix : FollowReport::Missed;
@@ -495,6 +509,19 @@ int shots(const char* dir) {
   shot(dir, "main_symbols");
   s_settings.symbols_by_type = false;
   s_settings.label_line = LabelLine::Level;
+  s_settings.range_nm = 250;
+  app_ui_settings_changed();
+
+  // Follow, from an aircraft that is open on the radar.
+  s_settings.range_nm = 50;
+  app_ui_settings_changed();
+  app_ui_select(baw);
+  settle(3);
+  shot(dir, "detail_buttons");
+  app_ui_follow_aircraft(baw);
+  settle(5);
+  shot(dir, "follow_from_radar");
+  app_ui_stop_following();
   s_settings.range_nm = 250;
   app_ui_settings_changed();
 

@@ -683,6 +683,7 @@ void on_minus(lv_event_t*) { step_range(-1); }
 void on_plus(lv_event_t*) { step_range(1); }
 void on_back(lv_event_t*) { app_ui_show_list(); }
 void on_track(lv_event_t*) { app_ui_track(s_focus); }
+void on_follow(lv_event_t*) { app_ui_follow_aircraft(s_focus); }
 void on_stop(lv_event_t*) { app_ui_select(s_focus); }
 void on_details(lv_event_t*) { app_ui_select(s_focus); }
 void on_handle(lv_event_t*) { if (s_host && s_host->open_settings) s_host->open_settings(); }
@@ -979,7 +980,10 @@ void build(lv_obj_t* screen) {
   build_grid(s_detail_page, 376, s_d_val, s_d_unit);
   s_d_mil = text(s_detail_page, 24, 0, 18, theme::kAlarm);
   lv_obj_set_pos(s_d_mil, 40, 258);  // inside the photo box, bottom left
-  button(s_detail_page, 24, 504, 376, 56, "Track", theme::kAccent, on_track);
+  // Track keeps the radar on home and shows this aircraft alone; Follow moves
+  // the map with it, as far as it goes.
+  button(s_detail_page, 24, 504, 180, 56, "Track", theme::kAccent, on_track);
+  button(s_detail_page, 24 + 180 + 16, 504, 180, 56, "Follow", theme::kControl, on_follow);
 
   // ---- tracking
   s_track_page = plain(screen, kPanelX + 1, 0, kPanelW - 1, 600);
@@ -1236,7 +1240,26 @@ void app_ui_follow(const char* query) {
   s_follow.start(clean);
   s_map_range = 500;
   show_page(Mode::Follow);
-  if (s_host && s_host->follow_start) s_host->follow_start(clean);
+  if (s_host && s_host->follow_start) s_host->follow_start(clean, 0);
+}
+
+void app_ui_follow_aircraft(uint32_t hex) {
+  const Aircraft* ac = s_store->find(hex);
+  if (!ac) return;
+  const Aircraft known = *ac;
+  // The track held for it, if it is the one in focus; its short tail if not.
+  std::vector<TrailPoint> track;
+  if (s_store->focus() == hex) track = s_store->focus_track();
+  else track.assign(known.trail, known.trail + known.trail_len);
+  s_follow.set_home(s_store->home());
+  s_follow.adopt(known, track, s_now);
+  s_focus = 0;
+  s_store->set_focus(0);
+  // Close in to begin with: it is somewhere on the radar.
+  s_map_range = 100;
+  show_page(Mode::Follow);
+  route_to_follow();
+  if (s_host && s_host->follow_start) s_host->follow_start(s_follow.query(), hex);
 }
 
 void app_ui_follow_report(const FollowReport& report) {

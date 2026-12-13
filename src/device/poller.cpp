@@ -58,6 +58,7 @@ struct LookupAnswer {
 struct FollowTask {
   bool on = false;
   bool searching = false;
+  uint32_t known_hex = 0;   // set when following starts with an aircraft already known
   char query[12] = "";
 } s_follow;
 std::vector<FollowReport> s_follow_reports;
@@ -325,7 +326,13 @@ void poll_task(void*) {
     char query[sizeof(s_follow.query)];
     memcpy(query, s_follow.query, sizeof(query));
     s_follow.searching = false;
+    const uint32_t known_hex = s_follow.known_hex;
+    s_follow.known_hex = 0;
     xSemaphoreGive(s_lock);
+    if (known_hex != 0) {
+      follow_hex = known_hex;
+      follow_next_ms = millis() + settings.poll_s * 1000u;
+    }
 
     if (lookup.pending) {
       if (online) {
@@ -465,13 +472,14 @@ void poller_request_lookup(uint32_t hex, const char* flight) {
   xTaskNotifyGive(s_task);
 }
 
-void poller_follow_start(const char* query) {
+void poller_follow_start(const char* query, uint32_t hex) {
   if (s_task == nullptr) {
     return;
   }
   xSemaphoreTake(s_lock, portMAX_DELAY);
   s_follow.on = true;
-  s_follow.searching = true;
+  s_follow.searching = hex == 0;
+  s_follow.known_hex = hex;
   snprintf(s_follow.query, sizeof(s_follow.query), "%s", query);
   s_follow_reports.clear();
   xSemaphoreGive(s_lock);

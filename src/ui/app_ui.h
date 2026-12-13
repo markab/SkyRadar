@@ -37,8 +37,9 @@ struct AppHost {
   void (*request_photo)(uint32_t hex);
   // Find a flight anywhere and keep asking where it is, in place of the
   // aircraft near home, until told to stop. `query` is already tidied.
-  // Answer with app_ui_follow_report().
-  void (*follow_start)(const char* query);
+  // Answer with app_ui_follow_report(). A `hex` other than 0 is an aircraft
+  // already known: there is nothing to search for, only to keep asking after.
+  void (*follow_start)(const char* query, uint32_t hex);
   void (*follow_stop)();
 };
 
@@ -71,7 +72,8 @@ void app_ui_track(uint32_t hex);
 
 // Finding and following one flight on the moving map.
 void app_ui_open_search();
-void app_ui_follow(const char* query);   // as if it had been typed and "Find" tapped
+void app_ui_follow(const char* query);
+void app_ui_follow_aircraft(uint32_t hex);   // one that is on the radar now   // as if it had been typed and "Find" tapped
 void app_ui_follow_report(const FollowReport& report);
 void app_ui_stop_following();
 bool app_ui_following();

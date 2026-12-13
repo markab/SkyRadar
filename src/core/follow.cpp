@@ -167,6 +167,24 @@ void FlightFollow::start(const char* query) {
   phase_ = State::Searching;
 }
 
+void FlightFollow::adopt(const Aircraft& aircraft, const std::vector<TrailPoint>& track,
+                         uint32_t now_ms) {
+  start(aircraft.label());
+  FollowReport found;
+  found.kind = FollowReport::Found;
+  found.fix = aircraft;
+  // How old its position is by our clock, as a feed would have said it.
+  const uint32_t age_ms = now_ms - aircraft.fix_ms;
+  found.fix.seen_pos = age_ms > 0x7FFFFFFFu ? 0 : age_ms / 1000.0f;
+  report(found, now_ms);
+  if (!track.empty()) {
+    track_ = track;
+    if (static_cast<int>(track_.size()) > kTrackCapacity) {
+      track_.erase(track_.begin(), track_.end() - kTrackCapacity);
+    }
+  }
+}
+
 void FlightFollow::stop() {
   phase_ = State::Off;
   found_ = false;
@@ -339,6 +357,9 @@ int FlightFollow::minutes_left(uint32_t now_ms) const {
   if (left < 0 || ac_.on_ground) {
     return -1;
   }
+  // Still climbing out with a long way to go: it will not stay this slow.
+  double speed = cruise_kt();
+  if (left > 300 && speed < 440) speed = 440;
   // A few minutes for the approach: nothing flies the straight line to the gate.
-  return static_cast<int>(left / cruise_kt() * 60.0 + 0.5) + (left > 40 ? 8 : 0);
+  return static_cast<int>(left / speed * 60.0 + 0.5) + (left > 40 ? 8 : 0);
 }

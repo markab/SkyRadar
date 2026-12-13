@@ -80,6 +80,9 @@ class FlightFollow {
   void set_home(geo::LatLon home) { home_ = home; }
 
   void start(const char* query);
+  // Follow an aircraft that is already on the radar: no search, and the track
+  // held for it comes along.
+  void adopt(const Aircraft& aircraft, const std::vector<TrailPoint>& track, uint32_t now_ms);
   void stop();
   void report(const FollowReport& report, uint32_t now_ms);
   // The route, once it is known. An end that is not known is left out.

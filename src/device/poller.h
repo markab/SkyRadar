@@ -51,7 +51,8 @@ bool poller_take_photo(uint32_t* hex, PhotoImage* out);
 
 // Find one flight anywhere and keep asking where it is. While this is on, the
 // aircraft near home are not read: one stream of requests, not two.
-void poller_follow_start(const char* query);
+// A `hex` other than 0 is followed as it is, with no search.
+void poller_follow_start(const char* query, uint32_t hex);
 void poller_follow_stop();
 // What has been learnt about the followed flight since the last call, one
 // report at a time. False when there is nothing new.
