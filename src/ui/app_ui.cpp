@@ -1185,7 +1185,12 @@ void app_ui_tick(uint32_t now_ms) {
     refresh_chrome();
   }
 
-  if (poll || now_ms - s_last_radar_ms >= 250) {
+  // How often the radar is looked at again between readings: about once per
+  // pixel a fast aircraft (500 kt) covers. Zoomed in that is four times a
+  // second; zoomed out, where there are most aircraft to draw, once a second.
+  const uint32_t pixel_ms = static_cast<uint32_t>(7200.0f * shown_range() / theme::kScopeRadius);
+  const uint32_t radar_every_ms = pixel_ms < 250 ? 250 : pixel_ms > 1000 ? 1000 : pixel_ms;
+  if (poll || now_ms - s_last_radar_ms >= radar_every_ms) {
     s_last_radar_ms = now_ms;
     RadarState state;
     state.store = s_store;
