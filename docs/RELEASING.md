@@ -8,8 +8,10 @@ One workflow, `.github/workflows/ci.yml`, carried over from SigenStorPanel:
 | A push to `main` | The firmware is also packaged, and the installer is published to Pages with it, once Pages is switched on (below) |
 | A `v*` tag | A GitHub Release is also cut, with the images for both boards attached |
 
-Nothing has been released yet: the version is 0.1.0, `main` holds no firmware, and Pages
-is off. None of this has run end to end; the packaging step has been run by hand.
+0.1.0 is the first release: `main` and the tag `v0.1.0` are the same commit, Pages serves
+the installer, and the Release carries the four images. The path from a push to `main` to
+the published installer and Release has run end to end; a panel taking an update over
+Wi-Fi from it has not yet been seen.
 
 ## Two boards, two builds
 
