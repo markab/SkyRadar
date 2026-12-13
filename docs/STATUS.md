@@ -73,7 +73,7 @@ send `dbFlags`, which the military alert rests on; adsb.fi also sends the long t
   world and the one aircraft is then followed on a map that moves with it, out to 2,500 nm,
   with its route drawn as a great circle, the distance and time left, and the track flown
   since it was found.
-  - The feeds' own search is used (,  or , ). A
+  - The feeds' own search is used (by callsign, registration or address). A
     flight number (BA117) is turned into the callsign it is flown under (BAW117) by asking
     adsbdb. Airlines that fly under scrambled callsigns cannot be found by flight number;
     their callsign or registration works.
