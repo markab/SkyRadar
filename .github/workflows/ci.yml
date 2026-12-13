@@ -1,8 +1,7 @@
 # Every push and pull request builds the simulator and both firmware images and
 # runs the logic checks, so breakage is caught without hardware.
 #
-# A push to the publishing branch (main, or the one the PAGES_BRANCH variable
-# names) also packages the firmware and, once Pages is switched on (see
+# A push to the publishing branch (PUBLISH_BRANCH below) also packages the firmware and, once Pages is switched on (see
 # the pages job and docs/RELEASING.md), publishes the web installer with the
 # firmware beside it. A panel's own updater reads the same manifest, so that is
 # also how updates reach panels already in use.
@@ -22,6 +21,13 @@ on:
 
 permissions:
   contents: read
+
+env:
+  # The branch whose pushes are packaged and published to Pages: dev while the
+  # firmware is being brought up on the panel, main once releases start. Change
+  # it here and in the pages job's `if`, and allow the branch under
+  # Settings > Environments > github-pages.
+  PUBLISH_BRANCH: dev
 
 jobs:
   simulator:
@@ -75,7 +81,7 @@ jobs:
 
       # On tags this feeds the release; on main it feeds the installer page.
       - name: Package
-        if: github.ref_name == (vars.PAGES_BRANCH || 'main') || startsWith(github.ref, 'refs/tags/v')
+        if: github.ref_name == env.PUBLISH_BRANCH || startsWith(github.ref, 'refs/tags/v')
         run: tools/package_release.sh
 
       - name: Publish release
@@ -91,7 +97,7 @@ jobs:
 
       # Handed to the pages job, which cannot see this job's workspace.
       - name: Keep the packaged firmware for the installer
-        if: github.ref_name == (vars.PAGES_BRANCH || 'main') || startsWith(github.ref, 'refs/tags/v')
+        if: github.ref_name == env.PUBLISH_BRANCH || startsWith(github.ref, 'refs/tags/v')
         uses: actions/upload-artifact@v4
         with:
           name: release-artifacts
@@ -99,7 +105,7 @@ jobs:
 
       # On other branches, the plain images, to flash by hand.
       - name: Keep the firmware images
-        if: github.ref_name != (vars.PAGES_BRANCH || 'main') && !startsWith(github.ref, 'refs/tags/v')
+        if: github.ref_name != env.PUBLISH_BRANCH && !startsWith(github.ref, 'refs/tags/v')
         uses: actions/upload-artifact@v4
         with:
           name: firmware
@@ -113,7 +119,7 @@ jobs:
       # page's Crash details) into functions and lines. Only these will do: a
       # local build of the same commit lays the code out differently.
       - name: Keep the ELFs for decoding crashes
-        if: github.ref_name == (vars.PAGES_BRANCH || 'main') || startsWith(github.ref, 'refs/tags/v')
+        if: github.ref_name == env.PUBLISH_BRANCH || startsWith(github.ref, 'refs/tags/v')
         uses: actions/upload-artifact@v4
         with:
           name: firmware-elf
@@ -124,19 +130,19 @@ jobs:
 
   # Publishes the installer to Pages, with the firmware alongside it.
   #
-  # Off until two things are set on GitHub (docs/RELEASING.md):
+  # Needs two things set on GitHub, which a workflow cannot set for itself
+  # (docs/RELEASING.md). Until both are, this job fails and the rest still pass.
   #
   #   Settings > Pages > Source: GitHub Actions
-  #   Settings > Secrets and variables > Actions > Variables: PAGES_ENABLED = true
+  #   Settings > Environments > github-pages > Deployment branches: add dev
   #
   # Pages for a private repository needs a paid GitHub plan; the published site
   # is public either way, which is the point: a panel fetches its updates from
   # it without a token.
   #
-  # Deploys from a branch, not from a tag: main, unless the repository variable
-  # PAGES_BRANCH names another (dev, while the firmware is being brought up on
-  # the panel). The github-pages environment allows only the default branch
-  # until another is added under Settings > Environments > github-pages. So the
+  # Deploys from a branch, not from a tag: PUBLISH_BRANCH above. The
+  # github-pages environment allows only the default branch until another is
+  # added under Settings > Environments > github-pages. So the
   # installer and the updater both offer what that branch's PUCK_FW_VERSION says. The version bump is
   # the gate; a push to main without one publishes nothing a panel will install.
   #
@@ -144,7 +150,8 @@ jobs:
   # GitHub release assets send no CORS header, so a page fetching them from
   # elsewhere is blocked and flashing never starts.
   pages:
-    if: github.ref_type == 'branch' && github.ref_name == (vars.PAGES_BRANCH || 'main') && vars.PAGES_ENABLED == 'true'
+    # A job's `if` cannot read `env`, so the branch is named again here.
+    if: github.ref_type == 'branch' && github.ref_name == 'dev'
     runs-on: ubuntu-latest
     needs: [firmware, simulator]
     permissions:

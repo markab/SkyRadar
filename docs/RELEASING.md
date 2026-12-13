@@ -5,7 +5,7 @@ One workflow, `.github/workflows/ci.yml`, carried over from SigenStorPanel:
 | Event | What happens |
 |---|---|
 | Any push to `dev` or `main`, and any pull request | The simulator and both firmware images are built, and the logic checks run |
-| A push to `main` | The firmware is also packaged, and the installer is published to Pages with it, once Pages is switched on (below) |
+| A push to the publishing branch (`dev` for now) | The firmware is also packaged, and the installer is published to Pages with it, once Pages is switched on (below) |
 | A `v*` tag | A GitHub Release is also cut, with the images for both boards attached |
 
 Nothing has been released yet: the version is 0.1.0, `main` holds no firmware, and Pages
@@ -28,32 +28,24 @@ what new installs get and what panels in use are offered.
 
 ## Switching it on (once)
 
-On github.com, in the repository's **Settings**:
+Which branch publishes is set in the workflow itself: `PUBLISH_BRANCH` at the top of
+`.github/workflows/ci.yml`, and the `if` of its `pages` job. It is **`dev`** while the
+firmware is being brought up on the panel.
+
+Two settings on github.com cannot be made from a workflow. In the repository's
+**Settings**:
 
 1. **Pages, Build and deployment, Source: GitHub Actions.**
-2. **Secrets and variables, Actions, Variables, New repository variable:**
-   `PAGES_ENABLED` = `true`. The Pages job is skipped until this is set, so pushes to
-   `main` do not fail before Pages exists.
-3. Re-run the latest CI run on `main`. The installer is then at
-   <https://markab.github.io/SkyRadar/>.
+2. **Environments, github-pages, Deployment branches and tags:** add `dev`. GitHub creates
+   this environment at step 1, allowing only the default branch; without this the deploy
+   is refused.
 
-### Publishing from `dev` for now
+Then re-run the latest CI run on `dev` (Actions tab). The installer is then at
+<https://markab.github.io/SkyRadar/>. Until both are set, the `pages` job fails and the
+other jobs still pass.
 
-While the firmware is being brought up on the panel, the installer and updates can be
-published from `dev`, with nothing merged to `main`. Two more settings:
-
-4. **Secrets and variables, Actions, Variables:** `PAGES_BRANCH` = `dev`.
-5. **Environments, github-pages, Deployment branches and tags:** add `dev`. GitHub creates
-   this environment the first time Pages is set to GitHub Actions, allowing only the
-   default branch; without this the deploy is refused.
-
-Then re-run the latest CI run on `dev`. To go back to publishing from `main`, delete
-`PAGES_BRANCH`.
-
-**The repository is private today.** Pages on a private repository needs a paid GitHub
-plan. The published site is public either way, and has to be: a panel fetches its updates
-from it without a token. Making the repository public is the other route; it has no
-licence file yet, which is worth settling first.
+To publish from `main` once releases start, change `dev` to `main` in those two places in
+the workflow. `main` needs no environment rule.
 
 ## Cutting a release
 

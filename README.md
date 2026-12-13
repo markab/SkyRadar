@@ -31,6 +31,7 @@ when a military aircraft or an emergency comes into range.
 - [Troubleshooting](#troubleshooting)
 - [Building it yourself](#building-it-yourself)
 - [Where things are](#where-things-are)
+- [Licence](#licence)
 - [Credits](#credits)
 
 ## What it does
@@ -534,6 +535,16 @@ installer page, to GitHub Pages.
 Development happens on the `dev` branch, in regular small commits. A version bump, a tag,
 a release or a push to `main` happens only with the owner's explicit approval. Nothing
 private is committed: no home coordinates, no WiFi credentials, no feed recordings.
+
+## Licence
+
+SkyRadar's own code is under the [MIT licence](LICENSE). That covers the code, not the
+data it shows: the live feeds, routes and photographs stay under their providers' terms
+([above](#data-sources-and-their-terms)), which are for personal, non-commercial use.
+
+Files from other projects keep their own licences: `src/third_party/stb/` (MIT or public
+domain), `web/installer/vendor/esp-web-tools/` (Apache-2.0), and the fonts in
+`src/ui/fonts/`, generated from Montserrat (SIL Open Font Licence).
 
 ## Credits
 
