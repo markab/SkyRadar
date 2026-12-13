@@ -37,6 +37,19 @@ On github.com, in the repository's **Settings**:
 3. Re-run the latest CI run on `main`. The installer is then at
    <https://markab.github.io/SkyRadar/>.
 
+### Publishing from `dev` for now
+
+While the firmware is being brought up on the panel, the installer and updates can be
+published from `dev`, with nothing merged to `main`. Two more settings:
+
+4. **Secrets and variables, Actions, Variables:** `PAGES_BRANCH` = `dev`.
+5. **Environments, github-pages, Deployment branches and tags:** add `dev`. GitHub creates
+   this environment the first time Pages is set to GitHub Actions, allowing only the
+   default branch; without this the deploy is refused.
+
+Then re-run the latest CI run on `dev`. To go back to publishing from `main`, delete
+`PAGES_BRANCH`.
+
 **The repository is private today.** Pages on a private repository needs a paid GitHub
 plan. The published site is public either way, and has to be: a panel fetches its updates
 from it without a token. Making the repository public is the other route; it has no
