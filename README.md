@@ -37,7 +37,8 @@ ocean for instance, its place is estimated along the route and marked as such.
 ## Data sources and terms
 
 SkyRadar reads aircraft positions from [adsb.fi](https://adsb.fi/) and
-[adsb.lol](https://adsb.lol), and routes and aircraft details from adsbdb.com. The photograph of
+[adsb.lol](https://adsb.lol), or from your own readsb, dump1090-fa or tar1090 receiver on the
+home network (Settings, Data, Feed: Local), and routes and aircraft details from adsbdb.com. The photograph of
 an aircraft you open comes from [planespotters.net](https://www.planespotters.net/) and is
 credited on screen to its photographer. Its base map is made from Natural Earth and
 OurAirports data. Some ideas and field experience come from the capsule-radar project; none

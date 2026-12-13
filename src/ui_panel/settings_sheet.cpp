@@ -143,6 +143,7 @@ char s_password[256] = {};
 enum class EntryKind : uint8_t {
   WifiPassword,
   DeviceName,
+  Receiver,
 };
 EntryKind s_entry_kind = EntryKind::WifiPassword;
 char s_entry_error[64] = {};
@@ -1014,10 +1015,11 @@ void refresh_password() {
 // The same keyboard screen types a link, an address, a code or a token. Those are
 // long, so the field wraps in a smaller font instead of trailing off.
 void refresh_entry() {
-  static const char* const TITLES[] = {"", "Device name"};
+  static const char* const TITLES[] = {"", "Device name", "Your receiver"};
   static const char* const HINTS[] = {
       "",
       "Letters, digits and dashes. The panel answers as this name with .local",
+      "Its name or address on your network, with the port: adsbpi.lan:8080",
   };
   const int kind = static_cast<int>(s_entry_kind);
   lv_label_set_text(s_join_title, TITLES[kind]);
@@ -1105,7 +1107,8 @@ void wipe_typed() {
 
 void save_entry() {
   const SheetActions& actions = s_actions;
-  bool (*save)(const char*, char*, size_t) = actions.set_device_name;
+  bool (*save)(const char*, char*, size_t) =
+      s_entry_kind == EntryKind::Receiver ? data_set_receiver : actions.set_device_name;
   s_entry_error[0] = '\0';
   if (save != nullptr && !save(s_password, s_entry_error, sizeof(s_entry_error))) {
     if (s_entry_error[0] == '\0') {
@@ -1610,12 +1613,13 @@ void settings_sheet_type_key(int key) {
   password_edited();
 }
 
-void settings_sheet_show_entry(SheetEntry /*entry*/) {
-  s_entry_kind = EntryKind::DeviceName;
+void settings_sheet_show_entry(SheetEntry entry) {
+  s_entry_kind = entry == SheetEntry::Receiver ? EntryKind::Receiver : EntryKind::DeviceName;
   s_entry_error[0] = '\0';
   memset(s_password, 0, sizeof(s_password));
-  // The current name, to edit rather than retype.
-  snprintf(s_password, sizeof(s_password), "%s", s_device.host);
+  // What is there now, to edit rather than retype.
+  snprintf(s_password, sizeof(s_password), "%s",
+           entry == SheetEntry::Receiver ? data_receiver() : s_device.host);
   // Long and typed by eye, so shown while typed. Show/Hide still works.
   s_password_visible = true;
   s_join_requested = false;

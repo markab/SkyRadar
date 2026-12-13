@@ -152,6 +152,10 @@ void radar_set(const Settings& settings);
 // What the Data page shows of the feed: pushed with the device status.
 void data_set_feed(bool ever_read, uint32_t age_s, uint32_t failures, const char* provider);
 void data_open_latitude();
+// The receiver address as it is now, and a new one typed on the keyboard.
+// False, with a reason, when what was typed cannot be used.
+const char* data_receiver();
+bool data_set_receiver(const char* typed, char* error, size_t error_size);
 
 // settings_sheet_crash.cpp: why the panel last started, and the saved crash.
 void crash_build_modal(lv_obj_t* root);

@@ -70,6 +70,7 @@ void each_field(Store& io, Settings& s) {
 
   io.flag("updates_auto", s.updates_auto);
   io.text("hostname", s.hostname, sizeof(s.hostname));
+  io.text("local_host", s.local_host, sizeof(s.local_host));
 }
 
 struct Reader {
@@ -132,7 +133,8 @@ void make_sane(Settings& s) {
   if (static_cast<uint8_t>(s.trails) > 3) {
     s.trails = Trails::Short;
   }
-  if (static_cast<uint8_t>(s.feed) > 2) {
+  s.local_host[sizeof(s.local_host) - 1] = '\0';
+  if (static_cast<uint8_t>(s.feed) > 3) {
     s.feed = FeedChoice::Automatic;
   }
   if (s.poll_s < 2) {

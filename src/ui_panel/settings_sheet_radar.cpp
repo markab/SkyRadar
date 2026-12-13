@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "core/feed_plan.h"
 #include "core/timezones.h"
 #include "settings_sheet_internal.h"
 
@@ -65,6 +66,9 @@ lv_obj_t* s_al_emerg = nullptr;
 lv_obj_t* s_lat_value = nullptr;
 lv_obj_t* s_lon_value = nullptr;
 lv_obj_t* s_feed = nullptr;
+lv_obj_t* s_receiver = nullptr;
+lv_obj_t* s_receiver_row = nullptr;
+lv_obj_t* s_feed_hint = nullptr;
 lv_obj_t* s_poll = nullptr;
 lv_obj_t* s_poll_value = nullptr;
 lv_obj_t* s_last_read = nullptr;
@@ -206,6 +210,12 @@ void refresh() {
     lv_label_set_text(s_lon_value, "Tap to set");
   }
   lv_btnmatrix_set_btn_ctrl(s_feed, static_cast<uint16_t>(s_cfg.feed), LV_BTNMATRIX_CTRL_CHECKED);
+  const bool local = s_cfg.feed == FeedChoice::Local;
+  set_hidden(s_receiver_row, !local);
+  lv_label_set_text(s_receiver, s_cfg.local_host[0] != '\0' ? s_cfg.local_host : "Tap to set");
+  lv_label_set_text(s_feed_hint,
+                    local ? "adsb.fi stands in when it does not answer."
+                          : "Automatic reads adsb.fi and moves to adsb.lol when it cannot be reached.");
   const int poll = nearest_step(POLL_STEPS, s_cfg.poll_s);
   set_slider(s_poll, poll);
   format_step(value, sizeof(value), POLL_STEPS[poll]);
@@ -292,11 +302,16 @@ void on_repeat(lv_event_t* /*event*/) {
 
 void on_feed(lv_event_t* /*event*/) {
   const uint16_t picked = lv_btnmatrix_get_selected_btn(s_feed);
-  if (picked > 2) {
+  if (picked > 3) {
     return;
   }
   s_cfg.feed = static_cast<FeedChoice>(picked);
   save();
+  refresh();
+  // Local with no address is no feed at all: ask for it at once.
+  if (s_cfg.feed == FeedChoice::Local && s_cfg.local_host[0] == '\0') {
+    settings_sheet_show_entry(SheetEntry::Receiver);
+  }
 }
 
 // 0 and 1 step the floor down and up, 2 and 3 the ceiling. The two never cross:
@@ -558,9 +573,15 @@ void data_build_page(lv_obj_t* tile) {
              "for the aircraft near it.");
   divider(left);
   caption(left, "FEED");
-  static const char* FEEDS[] = {"adsb.fi", "adsb.lol", "Automatic", ""};
+  static const char* FEEDS[] = {"adsb.fi", "adsb.lol", "Automatic", "Local", ""};
   s_feed = segmented(left, FEEDS, LV_PCT(100), on_feed);
-  hint(left, "Automatic reads adsb.fi and moves to adsb.lol when it cannot be reached.");
+  s_receiver = coordinate_row(left, "Receiver", [](lv_event_t*) { settings_sheet_show_entry(SheetEntry::Receiver); });
+  s_receiver_row = lv_obj_get_parent(lv_obj_get_parent(s_receiver));
+  lv_obj_set_width(lv_obj_get_parent(s_receiver), 340);
+  lv_label_set_long_mode(s_receiver, LV_LABEL_LONG_DOT);
+  lv_obj_set_width(s_receiver, 310);
+  lv_obj_set_style_text_align(s_receiver, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
+  s_feed_hint = hint(left, "");
 
   lv_obj_t* column = plain(body);
   lv_obj_set_size(column, 360, CARD_H);
@@ -591,6 +612,23 @@ void data_build_page(lv_obj_t* tile) {
 void radar_set(const Settings& settings) {
   s_cfg = settings;
   refresh();
+}
+
+const char* data_receiver() {
+  return s_cfg.local_host;
+}
+
+bool data_set_receiver(const char* typed, char* error, size_t error_size) {
+  char clean[sizeof(s_cfg.local_host)];
+  const char* why = "";
+  if (!feed_local_clean(typed, clean, sizeof(clean), &why)) {
+    snprintf(error, error_size, "%s", why);
+    return false;
+  }
+  snprintf(s_cfg.local_host, sizeof(s_cfg.local_host), "%s", clean);
+  save();
+  refresh();
+  return true;
 }
 
 void data_set_feed(bool ever_read, uint32_t age_s, uint32_t failures, const char* provider) {

@@ -73,6 +73,9 @@ void on_settings(const Settings& from) {
   st.home_lon = from.home_lon;
   st.feed = from.feed;
   st.poll_s = from.poll_s;
+  for (size_t i = 0; i < sizeof(st.local_host); ++i) {
+    st.local_host[i] = from.local_host[i];
+  }
   st.routes_on = from.routes_on;
   st.photos_on = from.photos_on;
   for (size_t i = 0; i < sizeof(st.tz); ++i) {

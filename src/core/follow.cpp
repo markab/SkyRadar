@@ -54,7 +54,7 @@ bool search_is_flight_number(const char* query) {
 }
 
 void search_url(FeedProvider provider, SearchKind kind, const char* text, char* out, size_t size) {
-  const bool fi = provider == FeedProvider::AdsbFi;
+  const bool fi = feed_wide(provider) == FeedProvider::AdsbFi;
   const char* base = fi ? "https://opendata.adsb.fi/api/v2" : "https://api.adsb.lol/v2";
   const char* what = kind == SearchKind::Callsign ? "callsign"
                      : kind == SearchKind::Hex    ? "hex"

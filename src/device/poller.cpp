@@ -100,17 +100,23 @@ class BodyWriter : public Stream {
 // when there was no answer. On 200 the body is in s_body, `*length` long.
 int http_get(const char* url, size_t* length) {
   *length = 0;
+  // The owner's own receiver speaks plain http on the home network; everything
+  // else is https.
+  const bool secure = strncmp(url, "http://", 7) != 0;
+  WiFiClient plain;
   WiFiClientSecure tls;
-  // Validated against the built-in roots, never setInsecure().
-  tls.setCACertBundle(rootca_crt_bundle_start,
-                      static_cast<size_t>(rootca_crt_bundle_end - rootca_crt_bundle_start));
+  if (secure) {
+    // Validated against the built-in roots, never setInsecure().
+    tls.setCACertBundle(rootca_crt_bundle_start,
+                        static_cast<size_t>(rootca_crt_bundle_end - rootca_crt_bundle_start));
+  }
   HTTPClient http;
   http.setConnectTimeout(CONNECT_TIMEOUT_MS);
   http.setTimeout(TOTAL_TIMEOUT_MS);
   http.setUserAgent(USER_AGENT);
   http.setReuse(false);
   http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
-  if (!http.begin(tls, url)) {
+  if (!(secure ? http.begin(tls, url) : http.begin(plain, url))) {
     return HTTPC_ERROR_CONNECTION_REFUSED;
   }
   http.addHeader("Accept", "application/json");
@@ -146,8 +152,12 @@ void describe(int status, char* out, size_t size) {
 bool poll_once(const Settings& settings, FeedPlan* plan) {
   const FeedProvider provider = plan->provider(settings, millis());
   char url[160];
-  feed_url(provider, settings.home_lat, settings.home_lon, feed_radius_nm(settings), url,
-           sizeof(url));
+  if (provider == FeedProvider::Local) {
+    feed_local_url(settings.local_host, url, sizeof(url));
+  } else {
+    feed_url(provider, settings.home_lat, settings.home_lon, feed_radius_nm(settings), url,
+             sizeof(url));
+  }
 
   const uint32_t started = millis();
   size_t length = 0;
@@ -163,7 +173,11 @@ bool poll_once(const Settings& settings, FeedPlan* plan) {
 
   char error[32] = "";
   if (ok) {
-    plan->succeeded(provider);
+    plan->succeeded(settings, provider);
+    if (provider == FeedProvider::Local) {
+      feed_trim(&fixes, {settings.home_lat, settings.home_lon}, feed_radius_nm(settings));
+      parsed.with_position = static_cast<int>(fixes.size());
+    }
   } else {
     plan->failed(settings, provider, http > 0 ? http : 0, millis());
     if (http == HTTP_CODE_OK) {
@@ -357,8 +371,8 @@ void poll_task(void*) {
     const bool due = !polled || static_cast<int32_t>(millis() - next_poll_ms) >= 0;
     const bool spaced = !polled || millis() - last_request_ms >= MIN_GAP_MS;
     if (following) {
-      const FeedProvider first = plan.provider(settings, millis());
-      const bool may_switch = settings.feed == FeedChoice::Automatic;
+      const FeedProvider first = feed_wide(plan.provider(settings, millis()));
+      const bool may_switch = settings.feed == FeedChoice::Automatic || settings.feed == FeedChoice::Local;
       FollowReport report;
       if (searching) {
         follow_hex = 0;

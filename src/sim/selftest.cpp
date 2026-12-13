@@ -145,10 +145,10 @@ void test_feed_plan() {
   plan.failed(st, FeedProvider::AdsbFi, 0, 2000);
   plan.failed(st, FeedProvider::AdsbFi, 503, 3000);
   check(plan.provider(st, 3000) == FeedProvider::AdsbLol && plan.wait_ms(st) == 5000, "three failures move to adsb.lol");
-  plan.succeeded(FeedProvider::AdsbLol);
+  plan.succeeded(st, FeedProvider::AdsbLol);
   check(plan.provider(st, 3000 + 4 * 60000) == FeedProvider::AdsbLol, "stays on adsb.lol for five minutes");
   check(plan.provider(st, 3000 + 5 * 60000) == FeedProvider::AdsbFi, "then tries adsb.fi again");
-  plan.succeeded(FeedProvider::AdsbFi);
+  plan.succeeded(st, FeedProvider::AdsbFi);
   check(plan.provider(st, 3000 + 6 * 60000) == FeedProvider::AdsbFi, "and stays when it answers");
   plan.failed(st, FeedProvider::AdsbFi, 429, 0);
   check(plan.wait_ms(st) == 60000, "a 429 waits a minute");
@@ -390,6 +390,62 @@ void test_symbols() {
         "the feed's category is kept");
 }
 
+void test_local_feed() {
+  char host[64], url[120];
+  const char* why = "";
+  check(feed_local_clean(" http://AdsbPi.Home.Lan:8080 ", host, sizeof host, &why) && !strcmp(host, "adsbpi.home.lan:8080"),
+        "a receiver address is tidied: no http://, lower case");
+  feed_local_url(host, url, sizeof url);
+  check(!strcmp(url, "http://adsbpi.home.lan:8080/data/aircraft.json"), "and read at /data/aircraft.json");
+  check(feed_local_clean("192.168.1.50/tar1090/data/aircraft.json", host, sizeof host, &why), "a whole path may be given");
+  feed_local_url(host, url, sizeof url);
+  check(!strcmp(url, "http://192.168.1.50/tar1090/data/aircraft.json"), "and is used as it stands");
+  check(feed_local_clean("http://pi.lan:8080/", host, sizeof host, &why) && !strcmp(host, "pi.lan:8080"), "a bare trailing slash is dropped");
+  check(!feed_local_clean("https://pi.lan", host, sizeof host, &why) && why[0] != '\0', "https receivers are refused, with a reason");
+  check(!feed_local_clean("", host, sizeof host, &why) && !feed_local_clean("pi lan?x=1", host, sizeof host, &why),
+        "nothing, or odd characters, are refused");
+
+  std::string file;
+  if (read_file("test/fixtures/readsb_local.json", &file)) {
+    std::vector<AircraftFix> fixes;
+    const FeedParseResult result = feed_parse(file.data(), file.size(), &fixes);
+    check(result.ok && result.total == 9 && result.with_position == 8, "a receiver's aircraft.json is read like the feeds'");
+    check(fabs(result.now_s - 1797151064.0) < 1, "its clock is in seconds");
+    const AircraftFix* vkg = nullptr;
+    const AircraftFix* mil = nullptr;
+    for (const AircraftFix& f : fixes) {
+      if (f.hex == 0x45D965) vkg = &f;
+      if (f.hex == 0x43C6F1) mil = &f;
+    }
+    check(vkg && !strcmp(vkg->flight, "VKG314") && !strcmp(vkg->type, "A21N") && !strcmp(vkg->category, "A3") &&
+          fabsf(vkg->track - 218) < 0.1f, "with the type, the category and a worked-out heading");
+    check(mil && mil->military, "and the military flag when the receiver has the database");
+    feed_trim(&fixes, {52.0567, 1.1482}, 62);
+    check(fixes.size() == 1 && fixes[0].hex == 0x43C6F1, "what lies beyond the radar's reach is dropped");
+  } else printf("skip  readsb_local.json (not found)\n");
+
+  // The receiver first; adsb.fi stands in when it stops answering.
+  Settings st;
+  st.feed = FeedChoice::Local;
+  FeedPlan plan;
+  check(plan.provider(st, 0) == FeedProvider::AdsbFi, "Local with no address reads adsb.fi");
+  snprintf(st.local_host, sizeof st.local_host, "pi.lan:8080");
+  check(plan.provider(st, 0) == FeedProvider::Local, "Local reads the receiver");
+  plan.failed(st, FeedProvider::Local, 0, 1000);
+  plan.failed(st, FeedProvider::Local, 0, 2000);
+  check(plan.provider(st, 2500) == FeedProvider::Local, "two failures are not enough to leave it");
+  plan.failed(st, FeedProvider::Local, 0, 3000);
+  check(plan.provider(st, 3500) == FeedProvider::AdsbFi, "three move to adsb.fi");
+  plan.succeeded(st, FeedProvider::AdsbFi);
+  check(plan.provider(st, 60000) == FeedProvider::AdsbFi, "a good answer from adsb.fi does not end the stand-in");
+  check(plan.provider(st, 3000 + 5 * 60 * 1000 + 1) == FeedProvider::Local, "after five minutes the receiver is tried again");
+  plan.succeeded(st, FeedProvider::Local);
+  check(plan.provider(st, 3000 + 5 * 60 * 1000 + 5000) == FeedProvider::Local, "and kept once it answers");
+  check(feed_wide(FeedProvider::Local) == FeedProvider::AdsbFi && feed_wide(FeedProvider::AdsbLol) == FeedProvider::AdsbLol,
+        "a search for one flight goes to the cloud, never the receiver");
+  check(!strcmp(feed_provider_name(FeedProvider::Local), "local"), "the receiver is named 'local'");
+}
+
 void test_store() {
   AircraftStore store;
   const geo::LatLon home{51.28, -0.78};
@@ -516,6 +572,7 @@ int selftest_run() {
   test_photo();
   test_follow();
   test_symbols();
+  test_local_feed();
   test_store();
   test_alerts();
   test_format();

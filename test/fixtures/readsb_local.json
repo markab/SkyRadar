@@ -1,0 +1,14 @@
+{ "now" : 1797151064.000,
+  "messages" : 3873830842,
+  "aircraft" : [
+{"hex":"40838d","type":"adsb_icao","r":"G-TTSK","t":"A20N","desc":"AIRBUS A-320neo","alt_geom":37925,"gs":331.9,"track":332.74,"baro_rate":0,"squawk":"4430","emergency":"none","category":"A3","lat":53.909729,"lon":-2.194754,"nic":8,"rc":186,"seen_pos":47.323,"messages":5732,"seen":12.7,"rssi":-31.0},
+{"hex":"39d2af","type":"adsb_icao","flight":"AFR77E  ","r":"F-HUVP","t":"A359","desc":"AIRBUS A-350-900","alt_baro":37000,"alt_geom":37000,"gs":586.8,"track":154.35,"baro_rate":0,"geom_rate":-32,"squawk":"6301","lat":52.891296,"lon":-1.984100,"seen_pos":9.378,"messages":193,"seen":2.6,"rssi":-28.9},
+{"hex":"4076e4","type":"adsb_icao","flight":"SHT8G   ","r":"G-NEOV","t":"A21N","desc":"AIRBUS A-321neo","alt_baro":35075,"alt_geom":35150,"gs":342.2,"track":340.72,"baro_rate":1920,"squawk":"7746","category":"A3","lat":53.277466,"lon":-1.857553,"seen_pos":22.396,"messages":5517,"seen":22.4,"rssi":-30.5},
+{"hex":"a756d2","type":"adsb_icao","flight":"LCO3607 ","r":"N572LA","t":"B763","desc":"BOEING 767-300","ownOp":"TAGUA OWNER TRUST","year":"2012","alt_baro":35000,"alt_geom":35125,"gs":437.0,"track":80.52,"baro_rate":64,"squawk":"1162","emergency":"none","category":"A5","lat":50.933899,"lon":-1.548256,"seen_pos":0.366,"messages":1025,"seen":0.1,"rssi":-24.6},
+{"hex":"394a03","type":"adsb_icao","flight":"AFR033  ","r":"F-GSQD","t":"B77W","desc":"BOEING 777-300ER","alt_baro":37000,"alt_geom":37150,"gs":515.7,"track":115.62,"baro_rate":0,"squawk":"6340","emergency":"none","category":"A5","lat":51.252105,"lon":-1.456833,"seen_pos":1.697,"messages":3607,"seen":0.7,"rssi":-25.7},
+{"hex":"45d066","type":"adsb_icao","flight":"VKG178  ","r":"OY-TCF","t":"A321","desc":"AIRBUS A-321","alt_baro":34000,"alt_geom":34175,"gs":488.8,"track":223.42,"baro_rate":0,"squawk":"0754","emergency":"none","category":"A3","lat":50.790959,"lon":-1.396637,"seen_pos":29.750,"messages":37107,"seen":8.6,"rssi":-30.9},
+{"hex":"45d965","type":"adsb_icao","flight":"VKG314  ","r":"OY-VKE","t":"A21N","desc":"AIRBUS A-321neo","alt_baro":34975,"alt_geom":35200,"calc_track":218,"squawk":"1146","category":"A3","lat":50.783371,"lon":-1.368713,"seen_pos":49.537,"messages":33832,"seen":48.9,"rssi":-29.1},
+{"hex":"43c6f1","type":"adsb_icao","flight":"RRR4521 ","t":"A400","dbFlags":1,"alt_baro":9000,"gs":244.0,"track":135.0,"lat":52.20,"lon":1.00,"seen_pos":0.5,"messages":900,"seen":0.2,"rssi":-12.0},
+{"hex":"4ca4f4","type":"mode_s","alt_baro":12000,"messages":12,"seen":3.0,"rssi":-33.0}
+  ]
+}

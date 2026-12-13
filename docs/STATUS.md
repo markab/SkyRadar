@@ -37,6 +37,12 @@ the panel has not arrived. Nothing about the 9-inch hardware is confirmed yet.
   overnight hours, upside down), Sound, Radar, Alerts, WiFi (pick a network and type its
   password on the glass), Data (home location, feed, refresh, time zone) and Device (figures,
   updates, restart, crash details).
+- **Your own receiver** as the feed: "Local" on the Data page, and the receiver's name or
+  address typed on the glass (`adsbpi.lan:8080`; `/data/aircraft.json` is added unless a path
+  is given). Plain http, on the home network only. The receiver sends everything it hears,
+  so what lies beyond the radar's reach is dropped on the panel. After three failures in a
+  row adsb.fi stands in, and the receiver is tried again every five minutes. Find a flight
+  always asks the cloud feeds, since a receiver at home hears only what is overhead.
 - **Firmware plumbing**: settings saved in flash, a network task for the feed and lookups,
   adsb.fi with adsb.lol as the fallback, back-off after failures, updates from GitHub Pages.
 
@@ -111,6 +117,11 @@ send `dbFlags`, which the military alert rests on; adsb.fi also sends the long t
   audio codec.
 - Find a flight on the panel itself: run in the simulator against the live feeds, compiled
   for the panel, never run on it. How long the wide map takes to draw there is not known.
+- The local receiver feed against a real receiver: read in the simulator from a stand-in
+  web server serving a sample of the owner's readsb output, compiled for the panel, never
+  run against the receiver itself or on the panel. Whether the panel can resolve the
+  receiver's name depends on the home network's DNS; its IP address always works. The
+  military flag there needs the receiver to carry the aircraft database (`dbFlags`).
 - Photographs on the panel itself: downloaded and decoded in the simulator against the live
   service, compiled for the panel, never run on it.
 - Publishing: no release workflow, no version bump, nothing on `main`. These wait for the

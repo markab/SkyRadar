@@ -1,9 +1,13 @@
 #include "feed_plan.h"
 
+#include <ctype.h>
 #include <stdio.h>
+#include <string.h>
+
+#include <algorithm>
 
 const char* feed_provider_name(FeedProvider provider) {
-  return provider == FeedProvider::AdsbFi ? "adsb.fi" : "adsb.lol";
+  return provider == FeedProvider::AdsbFi ? "adsb.fi" : provider == FeedProvider::AdsbLol ? "adsb.lol" : "local";
 }
 
 int feed_radius_nm(const Settings& settings) {
@@ -17,7 +21,9 @@ int feed_radius_nm(const Settings& settings) {
 
 void feed_url(FeedProvider provider, double lat, double lon, int radius_nm, char* out,
               size_t size) {
-  if (provider == FeedProvider::AdsbFi) {
+  if (provider == FeedProvider::Local) {
+    out[0] = '\0';   // feed_local_url() has the address: it is the owner's to give
+  } else if (provider == FeedProvider::AdsbFi) {
     snprintf(out, size, "https://opendata.adsb.fi/api/v3/lat/%.4f/lon/%.4f/dist/%d", lat, lon,
              radius_nm);
   } else {
@@ -25,7 +31,64 @@ void feed_url(FeedProvider provider, double lat, double lon, int radius_nm, char
   }
 }
 
+bool feed_local_clean(const char* typed, char* out, size_t size, const char** why) {
+  const char* reason = nullptr;
+  const char* p = typed != nullptr ? typed : "";
+  while (*p == ' ') ++p;
+  if (strncasecmp(p, "https://", 8) == 0) {
+    reason = "Only http:// receivers can be read";
+  } else if (strncasecmp(p, "http://", 7) == 0) {
+    p += 7;
+  }
+  size_t n = 0;
+  bool path = false;
+  for (; reason == nullptr && *p != '\0'; ++p) {
+    const unsigned char c = static_cast<unsigned char>(*p);
+    if (c == ' ') continue;
+    const bool ok = isalnum(c) || c == '.' || c == '-' || c == '_' || c == ':' || c == '/' || c == '~';
+    if (!ok) {
+      reason = "Letters, digits and . - _ : / only";
+    } else if (n + 1 >= size) {
+      reason = "That address is too long";
+    } else {
+      path = path || c == '/';
+      // Names are not case sensitive; a path may be.
+      out[n++] = path ? static_cast<char>(c) : static_cast<char>(tolower(c));
+    }
+  }
+  if (reason == nullptr) {
+    // "host/" is the host.
+    while (n > 0 && out[n - 1] == '/' && strchr(out, '/') == out + n - 1) --n;
+    out[n] = '\0';
+    if (n == 0 || out[0] == '/' || out[0] == ':') reason = "Type the receiver's name or address";
+  }
+  if (why != nullptr) *why = reason != nullptr ? reason : "";
+  return reason == nullptr;
+}
+
+void feed_local_url(const char* host, char* out, size_t size) {
+  snprintf(out, size, "http://%s%s", host, strchr(host, '/') != nullptr ? "" : "/data/aircraft.json");
+}
+
+void feed_trim(std::vector<AircraftFix>* fixes, geo::LatLon home, int radius_nm) {
+  fixes->erase(std::remove_if(fixes->begin(), fixes->end(),
+                              [&](const AircraftFix& fix) {
+                                return geo::distance_nm(home, {fix.lat, fix.lon}) > radius_nm;
+                              }),
+               fixes->end());
+}
+
+FeedProvider feed_wide(FeedProvider provider) {
+  return provider == FeedProvider::Local ? FeedProvider::AdsbFi : provider;
+}
+
 FeedProvider FeedPlan::provider(const Settings& settings, uint32_t now_ms) const {
+  if (settings.feed == FeedChoice::Local) {
+    // No address yet, or the receiver has stopped answering: adsb.fi meanwhile.
+    if (settings.local_host[0] == '\0') return FeedProvider::AdsbFi;
+    if (on_fallback_ && now_ms - fallback_since_ms_ < kReturnAfterMs) return FeedProvider::AdsbFi;
+    return FeedProvider::Local;
+  }
   if (settings.feed == FeedChoice::AdsbFi) {
     return FeedProvider::AdsbFi;
   }
@@ -38,12 +101,13 @@ FeedProvider FeedPlan::provider(const Settings& settings, uint32_t now_ms) const
   return FeedProvider::AdsbFi;
 }
 
-void FeedPlan::succeeded(FeedProvider provider) {
+void FeedPlan::succeeded(const Settings& settings, FeedProvider provider) {
   failures_ = 0;
   slow_down_ = false;
-  // A good answer from adsb.fi ends the fallback; one from adsb.lol keeps it
-  // going until it is time to try adsb.fi again.
-  if (provider == FeedProvider::AdsbFi) {
+  // A good answer from the first choice ends the fallback; one from the
+  // stand-in keeps it going until it is time to try the first choice again.
+  const FeedProvider first = settings.feed == FeedChoice::Local ? FeedProvider::Local : FeedProvider::AdsbFi;
+  if (provider == first) {
     on_fallback_ = false;
   }
 }
@@ -52,8 +116,9 @@ void FeedPlan::failed(const Settings& settings, FeedProvider provider, int http_
                       uint32_t now_ms) {
   ++failures_;
   slow_down_ = http_status == 429;
-  if (settings.feed == FeedChoice::Automatic && provider == FeedProvider::AdsbFi &&
-      failures_ >= kSwitchAfter) {
+  const bool first_choice = (settings.feed == FeedChoice::Automatic && provider == FeedProvider::AdsbFi) ||
+                            (settings.feed == FeedChoice::Local && provider == FeedProvider::Local);
+  if (first_choice && failures_ >= kSwitchAfter) {
     // Move over (or, if the trial of adsb.fi just failed again, stay over).
     on_fallback_ = true;
     fallback_since_ms_ = now_ms;

@@ -42,6 +42,7 @@ MockOptions s_mock;
 bool s_live = false;
 uint32_t s_clock_ms = 1000;       // the app's clock; --shot drives it by hand
 uint32_t s_last_ok_ms = 0;
+const char* s_feed_name = "adsb.fi";
 
 bool http_get(const char* url, std::string* body, long* status);
 
@@ -418,8 +419,10 @@ bool http_get(const char* url, std::string* body, long* status) {
 
 bool fetch_live(std::vector<AircraftFix>* fixes) {
   char url[200];
-  feed_url(FeedProvider::AdsbFi, s_settings.home_lat, s_settings.home_lon, feed_radius_nm(s_settings), url,
-           sizeof url);
+  const bool local = s_settings.feed == FeedChoice::Local && s_settings.local_host[0] != '\0';
+  if (local) feed_local_url(s_settings.local_host, url, sizeof url);
+  else feed_url(FeedProvider::AdsbFi, s_settings.home_lat, s_settings.home_lon, feed_radius_nm(s_settings), url,
+                sizeof url);
   std::string body;
   long status = 0;
   if (!http_get(url, &body, &status) || status != 200) {
@@ -427,6 +430,8 @@ bool fetch_live(std::vector<AircraftFix>* fixes) {
     return false;
   }
   const FeedParseResult result = feed_parse(body.data(), body.size(), fixes);
+  if (local) feed_trim(fixes, {s_settings.home_lat, s_settings.home_lon}, feed_radius_nm(s_settings));
+  s_feed_name = local ? "local" : "adsb.fi";
   printf("[sim] feed: %zu bytes, %d aircraft, %d with a position\n", body.size(), result.total, result.with_position);
   return result.ok;
 }
@@ -442,7 +447,7 @@ void poll(double scenario_s) {
   const AlertEvent event = s_alerts.evaluate(s_store.all(), s_settings, s_clock_ms);
   app_ui_on_poll(event, s_clock_ms);
   FeedStatus feed;
-  feed.source = "adsb.fi";
+  feed.source = s_feed_name;
   feed.last_ok_ms = s_last_ok_ms;
   app_ui_set_feed(feed);
 }
@@ -577,6 +582,21 @@ int shots(const char* dir) {
   settings_sheet_show_keypad(true);
   shot(dir, "settings_keypad");
   settings_sheet_show_keypad(false);
+  // The owner's own receiver as the feed, and the keyboard its address is typed on.
+  {
+    const Settings kept = s_settings;
+    s_settings.feed = FeedChoice::Local;
+    snprintf(s_settings.local_host, sizeof s_settings.local_host, "adsbpi.lan:8080");
+    sheet_bridge_push();
+    settings_sheet_open(SheetPage::Data, false);
+    shot(dir, "settings_data_local");
+    settings_sheet_show_entry(SheetEntry::Receiver);
+    shot(dir, "settings_receiver");
+    settings_sheet_close(false);
+    s_settings = kept;
+    sheet_bridge_push();
+    settings_sheet_open(SheetPage::Data, false);
+  }
   settings_sheet_show_picker();
   sim_backend_delay(1300);
   shot(dir, "settings_wifi_picker");
@@ -619,6 +639,15 @@ int main(int argc, char** argv) {
     else if (!strcmp(argv[i], "--lose") && i + 1 < argc) s_fol.lose_after_s = atoi(argv[++i]);
     else if (!strcmp(argv[i], "--map") && i + 1 < argc) follow_zoom = atoi(argv[++i]);
     else if (!strcmp(argv[i], "--range") && i + 1 < argc) s_settings.range_nm = static_cast<uint16_t>(atoi(argv[++i]));
+    else if (!strcmp(argv[i], "--local") && i + 1 < argc) {
+      // The owner's own receiver in place of adsb.fi, for --live.
+      const char* why = "";
+      if (!feed_local_clean(argv[++i], s_settings.local_host, sizeof s_settings.local_host, &why)) {
+        fprintf(stderr, "--local: %s\n", why);
+        return 2;
+      }
+      s_settings.feed = FeedChoice::Local;
+    }
     else if (!strcmp(argv[i], "--types")) s_settings.label_line = LabelLine::Type;
     else if (!strcmp(argv[i], "--symbols")) s_settings.symbols_by_type = true;
     else if (!strcmp(argv[i], "--live") && i + 1 < argc) {

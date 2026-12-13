@@ -7,9 +7,13 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include <vector>
+
+#include "aircraft.h"
+#include "geo.h"
 #include "settings_model.h"
 
-enum class FeedProvider : uint8_t { AdsbFi = 0, AdsbLol = 1 };
+enum class FeedProvider : uint8_t { AdsbFi = 0, AdsbLol = 1, Local = 2 };
 
 const char* feed_provider_name(FeedProvider provider);
 
@@ -21,6 +25,17 @@ int feed_radius_nm(const Settings& settings);
 // The address to read for a place and a radius.
 void feed_url(FeedProvider provider, double lat, double lon, int radius_nm, char* out, size_t size);
 
+// The owner's own receiver. What was typed, tidied into what is kept: no
+// "http://", no spaces. False, with a reason, when it cannot be used.
+bool feed_local_clean(const char* typed, char* out, size_t size, const char** why);
+// The address to read: http://<host>/data/aircraft.json, or the path given.
+void feed_local_url(const char* host, char* out, size_t size);
+// A receiver sends everything it hears, however far away. Drops what lies
+// beyond `radius_nm` of home, as the feeds do on their side.
+void feed_trim(std::vector<AircraftFix>* fixes, geo::LatLon home, int radius_nm);
+// For asking about one flight anywhere, which a receiver at home cannot answer.
+FeedProvider feed_wide(FeedProvider provider);
+
 // Chooses the feed and paces the polling. One of these lives in the poll task.
 class FeedPlan {
  public:
@@ -28,7 +43,7 @@ class FeedPlan {
   FeedProvider provider(const Settings& settings, uint32_t now_ms) const;
 
   // Tell it how each poll went. `http_status` is 0 when there was no answer.
-  void succeeded(FeedProvider provider);
+  void succeeded(const Settings& settings, FeedProvider provider);
   void failed(const Settings& settings, FeedProvider provider, int http_status, uint32_t now_ms);
 
   // How long to wait before the next poll: the owner's interval when all is
@@ -38,9 +53,10 @@ class FeedPlan {
   uint32_t failures() const { return failures_; }
 
  private:
-  // After this many failures in a row on adsb.fi, Automatic moves to adsb.lol...
+  // After this many failures in a row on adsb.fi, Automatic moves to adsb.lol
+  // (and Local moves from the receiver to adsb.fi)...
   static constexpr uint32_t kSwitchAfter = 3;
-  // ...and goes back to try adsb.fi after this long.
+  // ...and goes back to try the first choice after this long.
   static constexpr uint32_t kReturnAfterMs = 5 * 60 * 1000;
 
   uint32_t failures_ = 0;        // in a row, on whichever feed

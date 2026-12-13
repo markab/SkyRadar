@@ -9,7 +9,9 @@ enum class Units : uint8_t { Aviation = 0, Metric = 1, Imperial = 2 };
 enum class Trails : uint8_t { Off = 0, Short = 1, Medium = 2, Long = 3 };
 // The second line of an aircraft's label on the scope.
 enum class LabelLine : uint8_t { Level = 0, Type = 1 };
-enum class FeedChoice : uint8_t { AdsbFi = 0, AdsbLol = 1, Automatic = 2 };
+// Local is the owner's own receiver on the home network (readsb, tar1090,
+// dump1090), with adsb.fi behind it when the receiver does not answer.
+enum class FeedChoice : uint8_t { AdsbFi = 0, AdsbLol = 1, Automatic = 2, Local = 3 };
 
 // Bits of Settings::sound_mask.
 enum SoundCue : uint8_t {
@@ -68,6 +70,9 @@ struct Settings {
   double home_lon = 0;
   FeedChoice feed = FeedChoice::Automatic;
   uint16_t poll_s = 5;
+  // The receiver's address for FeedChoice::Local: "adsbpi.lan:8080", or a
+  // whole path when aircraft.json is somewhere unusual. No "http://".
+  char local_host[64] = "";
   bool routes_on = true;
   bool photos_on = true;       // a photograph from planespotters.net when one is opened
 
