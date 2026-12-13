@@ -259,7 +259,7 @@ void photo_once(uint32_t hex, int box_w, int box_h, bool online) {
       const uint32_t started = millis();
       if (ref.found && http_get(ref.url, &length) == HTTP_CODE_OK &&
           photo_decode(reinterpret_cast<const uint8_t*>(s_body), length, box_w, box_h, &image)) {
-        photo_credit(ref, image.credit, sizeof(image.credit));
+        photo_credit(ref, image.credit, sizeof(image.credit)), snprintf(image.link, sizeof(image.link), "%s", ref.link);
       }
       Serial.printf("[photo] %06lx: %s, %u B, %lu ms\n", static_cast<unsigned long>(hex),
                     image.pixels != nullptr ? "shown" : ref.found ? "could not be used" : "none",

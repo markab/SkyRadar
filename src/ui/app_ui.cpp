@@ -72,6 +72,7 @@ std::vector<uint32_t> s_rows;    // hex per row, in display order
 lv_obj_t* s_detail_page;
 lv_obj_t *s_d_call, *s_d_oper, *s_d_reg, *s_d_type, *s_d_photo_text, *s_d_type_name, *s_d_route;
 lv_obj_t *s_d_photo_img, *s_d_photo_credit;
+lv_obj_t *s_link = nullptr, *s_link_qr = nullptr, *s_link_credit = nullptr;
 
 // The photograph of the aircraft that is open. One at a time: it is fetched
 // when the aircraft is opened and dropped when another is.
@@ -757,6 +758,7 @@ void show_page(Mode mode) {
     else lv_obj_add_flag(page, LV_OBJ_FLAG_HIDDEN);
   };
   show(s_list_page, mode == Mode::List);
+  if (s_link) lv_obj_add_flag(s_link, LV_OBJ_FLAG_HIDDEN);
   show(s_detail_page, mode == Mode::Detail);
   show(s_track_page, mode == Mode::Tracking);
   show(s_follow_page, mode == Mode::Follow);
@@ -955,8 +957,11 @@ void build(lv_obj_t* screen) {
   lv_obj_set_style_clip_corner(photo, true, 0);
   s_d_photo_text = text(photo, 0, 0, 18, theme::kMuted);
   lv_obj_center(s_d_photo_text);
+  // A tap opens the way back to the photograph's own page.
+  lv_obj_add_flag(photo, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_add_event_cb(photo, [](lv_event_t*) { app_ui_open_photo_link(); }, LV_EVENT_CLICKED, nullptr);
   s_d_photo_img = lv_img_create(photo);
-  lv_obj_set_pos(s_d_photo_img, 0, 0);
+  lv_obj_center(s_d_photo_img);
   lv_obj_add_flag(s_d_photo_img, LV_OBJ_FLAG_HIDDEN);
   // The photographer's name and the site's, over the foot of the picture.
   s_d_photo_credit = text(photo, 0, 0, 14, theme::kText);
@@ -1312,6 +1317,7 @@ void app_ui_show_list() {
 }
 
 void drop_photo() {
+  if (s_link) lv_obj_add_flag(s_link, LV_OBJ_FLAG_HIDDEN);
   if (s_d_photo_img) {
     lv_obj_add_flag(s_d_photo_img, LV_OBJ_FLAG_HIDDEN);
     lv_img_cache_invalidate_src(&s_photo.dsc);
@@ -1319,6 +1325,49 @@ void drop_photo() {
   photo_free(&s_photo.image);
   s_photo.hex = 0;
   s_photo.state = PhotoState::None;
+}
+
+// planespotters.net lets a thumbnail be shown when it carries the
+// photographer's credit and links back to the photograph's own page. A panel
+// has nothing to click through with, so the link is a QR code for a phone.
+void app_ui_open_photo_link() {
+  if (s_photo.state != PhotoState::Ready || s_photo.image.link[0] == '\0') return;
+  if (s_link == nullptr) {
+    s_link = plain(lv_scr_act(), 0, 0, 1024, 600);
+    lv_obj_set_style_bg_color(s_link, lv_color_black(), 0);
+    lv_obj_set_style_bg_opa(s_link, LV_OPA_80, 0);
+    lv_obj_add_flag(s_link, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(s_link, [](lv_event_t*) { lv_obj_add_flag(s_link, LV_OBJ_FLAG_HIDDEN); },
+                        LV_EVENT_CLICKED, nullptr);
+    lv_obj_t* card = plain(s_link, 0, 0, 440, 500);
+    lv_obj_center(card);
+    lv_obj_clear_flag(card, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_flag(card, LV_OBJ_FLAG_EVENT_BUBBLE);
+    lv_obj_set_style_bg_color(card, theme::colour(theme::kCard), 0);
+    lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
+    lv_obj_set_style_radius(card, 24, 0);
+    lv_obj_t* title = text(card, 0, 0, 24, theme::kText, "See this photograph");
+    lv_obj_align(title, LV_ALIGN_TOP_MID, 0, 24);
+    // Dark on white with a white edge: what a phone's camera reads best.
+    lv_obj_t* paper = plain(card, 0, 0, 300, 300);
+    lv_obj_align(paper, LV_ALIGN_TOP_MID, 0, 70);
+    lv_obj_set_style_bg_color(paper, lv_color_white(), 0);
+    lv_obj_set_style_bg_opa(paper, LV_OPA_COVER, 0);
+    lv_obj_set_style_radius(paper, 12, 0);
+    s_link_qr = lv_qrcode_create(paper, 268, lv_color_black(), lv_color_white());
+    lv_obj_center(s_link_qr);
+    s_link_credit = text(card, 0, 0, 18, theme::kText);
+    lv_obj_set_width(s_link_credit, 400);
+    lv_obj_set_style_text_align(s_link_credit, LV_TEXT_ALIGN_CENTER, 0);
+    lv_label_set_long_mode(s_link_credit, LV_LABEL_LONG_DOT);
+    lv_obj_align(s_link_credit, LV_ALIGN_TOP_MID, 0, 388);
+    lv_obj_t* hint = text(card, 0, 0, 14, theme::kMuted, "Scan to open it on planespotters.net. Tap to close.");
+    lv_obj_align(hint, LV_ALIGN_TOP_MID, 0, 446);
+  }
+  lv_qrcode_update(s_link_qr, s_photo.image.link, static_cast<uint32_t>(strlen(s_photo.image.link)));
+  set_text(s_link_credit, s_photo.image.credit);
+  lv_obj_clear_flag(s_link, LV_OBJ_FLAG_HIDDEN);
+  lv_obj_move_foreground(s_link);
 }
 
 void app_ui_set_photo(uint32_t hex, const PhotoImage& image) {

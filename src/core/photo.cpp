@@ -73,6 +73,12 @@ PhotoRef photo_parse(const char* body, size_t length) {
   }
   snprintf(ref.url, sizeof(ref.url), "%s", src);
   copy_text(ref.photographer, photo["photographer"] | "");
+  // Only ever their own site, and only when it fits whole: half a link is none.
+  const char* link = photo["link"] | "";
+  static const char SITE[] = "https://www.planespotters.net/";
+  if (strncmp(link, SITE, sizeof(SITE) - 1) == 0 && strlen(link) < sizeof(ref.link)) {
+    copy_text(ref.link, link);
+  }
   ref.found = true;
   return ref;
 }
@@ -93,6 +99,14 @@ bool photo_decode(const uint8_t* jpeg, size_t length, int box_w, int box_h, Phot
   if (rgb == nullptr) {
     return false;
   }
+  // The whole picture, as large as fits inside the box.
+  const float fit_x = static_cast<float>(box_w) / w, fit_y = static_cast<float>(box_h) / h;
+  const float scale = fit_x < fit_y ? fit_x : fit_y;
+  int out_w = static_cast<int>(w * scale + 0.5f), out_h = static_cast<int>(h * scale + 0.5f);
+  out_w = out_w < 1 ? 1 : out_w > box_w ? box_w : out_w;
+  out_h = out_h < 1 ? 1 : out_h > box_h ? box_h : out_h;
+  box_w = out_w;
+  box_h = out_h;
   uint16_t* pixels =
       static_cast<uint16_t*>(psram_alloc(static_cast<size_t>(box_w) * box_h * sizeof(uint16_t)));
   if (pixels == nullptr) {
@@ -100,12 +114,8 @@ bool photo_decode(const uint8_t* jpeg, size_t length, int box_w, int box_h, Phot
     return false;
   }
 
-  // Scale to cover the box and crop the overhang evenly: the middle of the
-  // picture, where the aircraft is. 16.16 fixed point, bilinear.
-  const float scale_x = static_cast<float>(box_w) / w, scale_y = static_cast<float>(box_h) / h;
-  const float scale = scale_x > scale_y ? scale_x : scale_y;
-  const float src_w = box_w / scale, src_h = box_h / scale;
-  const float left = (w - src_w) / 2, top = (h - src_h) / 2;
+  // 16.16 fixed point, bilinear.
+  const float left = 0, top = 0;
   const int32_t step = static_cast<int32_t>(65536.0f / scale);
   for (int y = 0; y < box_h; ++y) {
     int32_t fy = static_cast<int32_t>(top * 65536.0f) + y * step;
@@ -144,7 +154,7 @@ bool photo_decode(const uint8_t* jpeg, size_t length, int box_w, int box_h, Phot
 
 void photo_credit(const PhotoRef& ref, char* out, size_t size) {
   if (ref.photographer[0] != '\0') {
-    snprintf(out, size, "%s \xC2\xB7 planespotters.net", ref.photographer);
+    snprintf(out, size, "\xC2\xA9 %s \xC2\xB7 planespotters.net", ref.photographer);
   } else {
     snprintf(out, size, "planespotters.net");
   }

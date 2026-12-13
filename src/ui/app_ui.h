@@ -44,6 +44,9 @@ struct AppHost {
 };
 
 // The size of the photograph box on the detail screen.
+// Opens the link back to the photograph that is showing, as a QR code to scan.
+void app_ui_open_photo_link();
+
 static constexpr int kPhotoBoxW = 376;
 static constexpr int kPhotoBoxH = 196;
 

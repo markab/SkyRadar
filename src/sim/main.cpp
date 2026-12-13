@@ -95,7 +95,7 @@ void host_photo(uint32_t hex) {
       const PhotoRef ref = photo_parse(body.data(), body.size());
       if (ref.found && http_get(ref.url, &body, &status) && status == 200 &&
           photo_decode(reinterpret_cast<const uint8_t*>(body.data()), body.size(), kPhotoBoxW, kPhotoBoxH, &image))
-        photo_credit(ref, image.credit, sizeof image.credit);
+        photo_credit(ref, image.credit, sizeof image.credit), snprintf(image.link, sizeof(image.link), "%s", ref.link);
       printf("[sim] photo %06x: %s\n", hex, image.pixels ? image.credit : "none");
     }
   } else {
@@ -108,7 +108,8 @@ void host_photo(uint32_t hex) {
       while ((n = fread(buf, 1, sizeof buf, f)) > 0) jpeg.append(buf, n);
       fclose(f);
       if (photo_decode(reinterpret_cast<const uint8_t*>(jpeg.data()), jpeg.size(), kPhotoBoxW, kPhotoBoxH, &image))
-        snprintf(image.credit, sizeof image.credit, "Sample picture");
+        snprintf(image.credit, sizeof image.credit, "\xC2\xA9 Sample Photographer \xC2\xB7 planespotters.net");
+        snprintf(image.link, sizeof image.link, "https://www.planespotters.net/photo/1993218/d-aijb-lufthansa-city-airbus-a320-271n");
     }
   }
   app_ui_set_photo(hex, image);
@@ -523,6 +524,8 @@ int shots(const char* dir) {
   app_ui_select(baw);
   settle(3);
   shot(dir, "detail_buttons");
+  app_ui_open_photo_link();
+  shot(dir, "detail_photo_link");
   app_ui_follow_aircraft(baw);
   settle(5);
   shot(dir, "follow_from_radar");

@@ -172,19 +172,23 @@ void test_photo() {
     check(!strcmp(ref.photographer, "Gerrit Griem"), "photo reply: the photographer");
     char credit[80];
     photo_credit(ref, credit, sizeof credit);
-    check(strstr(credit, "Gerrit Griem") && strstr(credit, "planespotters.net"), "credit names the photographer and the site");
+    check(!strncmp(credit, "\xC2\xA9 Gerrit Griem", 14) && strstr(credit, "planespotters.net"), "credit is the copyright sign, the photographer and the site");
+    check(!strncmp(ref.link, "https://www.planespotters.net/photo/1993218/", 44), "and the link back to the photograph is kept");
   } else printf("skip  planespotters_photo.json (not found)\n");
   check(!photo_parse("{\"photos\":[]}", 13).found, "no photograph is not found");
   const char* elsewhere = "{\"photos\":[{\"thumbnail_large\":{\"src\":\"https://example.com/a.jpg\"},\"photographer\":\"x\"}]}";
   check(!photo_parse(elsewhere, strlen(elsewhere)).found, "a picture on another host is refused");
+  const char* odd_link = "{\"photos\":[{\"thumbnail\":{\"src\":\"https://t.plnspttrs.net/a.jpg\"},\"link\":\"https://example.com/x\"}]}";
+  const PhotoRef odd = photo_parse(odd_link, strlen(odd_link));
+  check(odd.found && odd.link[0] == '\0', "a link to anywhere else is dropped");
 
   PhotoImage image;
   if (read_file("test/fixtures/photo_sample.jpg", &file)) {
     const bool ok = photo_decode(reinterpret_cast<const uint8_t*>(file.data()), file.size(), 376, 196, &image);
-    check(ok && image.width == 376 && image.height == 196 && image.pixels, "a progressive JPEG decodes to the box");
+    check(ok && image.width == 294 && image.height == 196 && image.pixels, "a progressive JPEG decodes whole, fitted inside the box");
     // Sky at the top (blue the strongest), grass at the foot (green the strongest).
     if (ok) {
-      const uint16_t sky = image.pixels[10 * 376 + 10], grass = image.pixels[190 * 376 + 10];
+      const uint16_t sky = image.pixels[10 * image.width + 10], grass = image.pixels[190 * image.width + 10];
       check((sky & 0x1F) > (sky >> 11) && ((grass >> 5) & 0x3F) / 2 > (grass & 0x1F), "and the picture is the right way up and in colour");
     }
     photo_free(&image);
