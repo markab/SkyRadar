@@ -8,6 +8,8 @@
 #include <freertos/semphr.h>
 #include <freertos/task.h>
 
+#include "miniz.h"   // the inflater in the chip's ROM
+
 #include "board_config.h"
 #include "core/feed_parse.h"
 #include "net.h"
@@ -37,6 +39,11 @@ constexpr BaseType_t TASK_CORE = 0;
 SemaphoreHandle_t s_lock = nullptr;
 TaskHandle_t s_task = nullptr;
 char* s_body = nullptr;
+// A reply as it arrived, when it arrived compressed.
+constexpr size_t PACKED_MAX = 256 * 1024;
+char* s_packed = nullptr;
+tinfl_decompressor* s_inflater = nullptr;
+size_t s_last_packed = 0;   // how many bytes the last reply was on the wire, if compressed
 
 // Shared with the UI thread, under s_lock.
 std::vector<AircraftFix> s_fixes;
@@ -85,16 +92,53 @@ class BodyWriter : public Stream {
   int peek() override { return -1; }
   size_t write(uint8_t byte) override { return write(&byte, 1); }
   size_t write(const uint8_t* data, size_t size) override {
-    if (length + size >= BODY_MAX) {
+    if (length + size >= limit) {
       overflowed = true;
       return 0;
     }
-    memcpy(s_body + length, data, size);
+    memcpy(into + length, data, size);
     length += size;
-    s_body[length] = '\0';
+    into[length] = '\0';
     return size;
   }
+  char* into = s_body;
+  size_t limit = BODY_MAX;
 };
+
+// Unpacks a gzip reply from s_packed into s_body. Returns the length, or 0.
+// The feeds compress about four to one, and the size of a reply matters here
+// beyond the time it takes: what arrives waits in internal RAM until it is
+// read, and a 150 KB burst was more than there is (the panel restarted at
+// 100 nm). The checksum at the end is not checked: TLS has already vouched for
+// every byte.
+size_t gunzip(size_t packed) {
+  const uint8_t* in = reinterpret_cast<const uint8_t*>(s_packed);
+  if (s_inflater == nullptr || packed < 18 || in[0] != 0x1F || in[1] != 0x8B || in[2] != 8) return 0;
+  const uint8_t flags = in[3];
+  size_t at = 10;
+  if (flags & 0x04) {                       // extra field
+    if (at + 2 > packed) return 0;
+    at += 2 + (in[at] | (in[at + 1] << 8));
+  }
+  for (uint8_t bit : {0x08, 0x10}) {        // file name, comment
+    if (flags & bit) {
+      while (at < packed && in[at] != 0) ++at;
+      ++at;
+    }
+  }
+  if (flags & 0x02) at += 2;                // header checksum
+  if (at >= packed) return 0;
+  size_t in_size = packed - at;
+  size_t out_size = BODY_MAX - 1;
+  tinfl_init(s_inflater);
+  const tinfl_status status =
+      tinfl_decompress(s_inflater, in + at, &in_size, reinterpret_cast<uint8_t*>(s_body),
+                       reinterpret_cast<uint8_t*>(s_body), &out_size,
+                       TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF);
+  if (status != TINFL_STATUS_DONE) return 0;
+  s_body[out_size] = '\0';
+  return out_size;
+}
 
 // GET an https address. Returns the HTTP status, or a negative HTTPClient code
 // when there was no answer. On 200 the body is in s_body, `*length` long.
@@ -120,16 +164,31 @@ int http_get(const char* url, size_t* length) {
     return HTTPC_ERROR_CONNECTION_REFUSED;
   }
   http.addHeader("Accept", "application/json");
+  // Compressed if the server will: see gunzip().
+  const bool may_pack = s_packed != nullptr && s_inflater != nullptr;
+  if (may_pack) http.setAcceptEncoding("gzip");
+  static const char* kept[] = {"Content-Encoding"};
+  http.collectHeaders(kept, 1);
   int status = http.GET();
   if (status == HTTP_CODE_OK) {
+    const bool packed = may_pack && http.header("Content-Encoding").equalsIgnoreCase("gzip");
     BodyWriter writer;
+    if (packed) {
+      writer.into = s_packed;
+      writer.limit = PACKED_MAX;
+    }
     const int written = http.writeToStream(&writer);
     if (writer.overflowed) {
       status = HTTPC_ERROR_TOO_LESS_RAM;
     } else if (written < 0) {
       status = written;
+    } else if (packed) {
+      *length = gunzip(writer.length);
+      if (*length == 0) status = HTTPC_ERROR_ENCODING;
+      s_last_packed = writer.length;
     } else {
       *length = writer.length;
+      s_last_packed = 0;
     }
   }
   http.end();
@@ -211,8 +270,10 @@ bool poll_once(const Settings& settings, FeedPlan* plan) {
     static uint32_t polls = 0;
     // Every reading at first, then one a minute or so: enough to see it is alive.
     if (polls < 5 || polls % 12 == 0) {
-      Serial.printf("[feed] %s: %d aircraft, %u B in %lu ms\n", feed_provider_name(provider),
-                    parsed.with_position, static_cast<unsigned>(length),
+      Serial.printf("[feed] %s: %d aircraft, %u B (%u B as sent) in %lu ms\n",
+                    feed_provider_name(provider), parsed.with_position,
+                    static_cast<unsigned>(length),
+                    static_cast<unsigned>(s_last_packed ? s_last_packed : length),
                     static_cast<unsigned long>(took));
     }
     ++polls;
@@ -432,6 +493,9 @@ void poller_begin() {
     return;
   }
   s_body[0] = '\0';
+  // Without these replies are simply asked for uncompressed.
+  s_packed = static_cast<char*>(psram_alloc(PACKED_MAX));
+  s_inflater = static_cast<tinfl_decompressor*>(psram_alloc(sizeof(tinfl_decompressor)));
   xTaskCreatePinnedToCore(poll_task, "sky_poll", TASK_STACK, nullptr, TASK_PRIORITY, &s_task,
                           TASK_CORE);
   Serial.printf("[feed] poll task on core %d, %u B reply buffer\n", static_cast<int>(TASK_CORE),
