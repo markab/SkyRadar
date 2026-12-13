@@ -23,11 +23,10 @@ permissions:
   contents: read
 
 env:
-  # The branch whose pushes are packaged and published to Pages: dev while the
-  # firmware is being brought up on the panel, main once releases start. Change
-  # it here and in the pages job's `if`, and allow the branch under
-  # Settings > Environments > github-pages.
-  PUBLISH_BRANCH: dev
+  # The branch whose pushes are packaged and published to Pages. To publish
+  # from another, change it here and in the pages job's `if`, and allow that
+  # branch under Settings > Environments > github-pages (main needs no rule).
+  PUBLISH_BRANCH: main
 
 jobs:
   simulator:
@@ -130,11 +129,10 @@ jobs:
 
   # Publishes the installer to Pages, with the firmware alongside it.
   #
-  # Needs two things set on GitHub, which a workflow cannot set for itself
-  # (docs/RELEASING.md). Until both are, this job fails and the rest still pass.
+  # Needs one thing set on GitHub, which a workflow cannot set for itself
+  # (docs/RELEASING.md). Until it is, this job fails and the rest still pass.
   #
   #   Settings > Pages > Source: GitHub Actions
-  #   Settings > Environments > github-pages > Deployment branches: add dev
   #
   # Pages for a private repository needs a paid GitHub plan; the published site
   # is public either way, which is the point: a panel fetches its updates from
@@ -151,7 +149,7 @@ jobs:
   # elsewhere is blocked and flashing never starts.
   pages:
     # A job's `if` cannot read `env`, so the branch is named again here.
-    if: github.ref_type == 'branch' && github.ref_name == 'dev'
+    if: github.ref_type == 'branch' && github.ref_name == 'main'
     runs-on: ubuntu-latest
     needs: [firmware, simulator]
     permissions:

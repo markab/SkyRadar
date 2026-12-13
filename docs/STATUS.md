@@ -134,8 +134,8 @@ send `dbFlags`, which the military alert rests on; adsb.fi also sends the long t
   the amplifier on V2.0 is taken from the schematic's net names, not proven.
 - Publishing: the release workflow, packaging and installer page are in place and the
   packaging has been run by hand (each `merged.bin` matches PlatformIO's own image). The
-  workflow publishes from `dev` for now and its publish step has not yet succeeded: Pages
-  has to be switched on in the repository's settings first. No version bump, nothing on
+  workflow publishes from `main`, and its publish step has never run: Pages has to be
+  switched on in the repository's settings before the first release. No version bump, nothing on
   `main`. These wait for the owner's say-so
   ([`RELEASING.md`](RELEASING.md)).
 - The updater on the panel: SigenStorPanel's code with its memory handling, compiled, never
