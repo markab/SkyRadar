@@ -7,7 +7,7 @@ list beside it, the details and a photograph of any aircraft you tap, a mode tha
 one aircraft, a moving map that follows one flight anywhere in the world, and an alert
 when a military aircraft or an emergency comes into range.
 
-<p align="center"><img src="docs/img/sim-alert.png" width="820" alt="The radar with a military aircraft alert"></p>
+<p align="center"><img src="docs/img/sim-main.png" width="820" alt="The radar, with the list of aircraft beside it"></p>
 
 > **Status: built, not yet proven on the panel.** Every screen runs in the desktop
 > simulator, against invented traffic and against the live feeds, and the firmware
@@ -56,8 +56,6 @@ when a military aircraft or an emergency comes into range.
 ## The screens
 
 ### Radar and list
-
-<p align="center"><img src="docs/img/sim-main.png" width="720" alt="The radar and the list of aircraft"></p>
 
 The radar is on the left and the list on the right. **+** and **−** change the range. An
 aircraft's colour is its altitude, from grey on the ground through orange, yellow and

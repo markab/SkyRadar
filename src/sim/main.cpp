@@ -483,6 +483,10 @@ void run_scenario(double from_s, double to_s) {
 
 int shots(const char* dir) {
   app_ui_set_clock(14, 32);
+  // Military alerts are on only for the two pictures that are about them, so
+  // the rest show the radar as it usually looks.
+  s_settings.al_mil = false;
+  app_ui_settings_changed();
   run_scenario(0, 40);
   shot(dir, "main");
 
@@ -496,10 +500,17 @@ int shots(const char* dir) {
 
   // The military transport crosses the 25 nm circle about four minutes in.
   app_ui_show_list();
-  run_scenario(202, 330);
+  run_scenario(202, 300);
+  s_settings.al_mil = true;
+  app_ui_settings_changed();
+  run_scenario(300, 330);
   shot(dir, "alert");
   app_ui_select(mil);
   shot(dir, "detail_military");
+
+  s_settings.al_mil = false;
+  app_ui_settings_changed();
+  run_scenario(330, 334);
 
   app_ui_show_list();
   s_settings.range_nm = 250;
@@ -568,9 +579,11 @@ int shots(const char* dir) {
   app_ui_stop_following();
   s_settings.range_nm = 10;
   app_ui_settings_changed();
+  run_scenario(334, 338);  // a fresh reading: the clock moved on while a flight was followed
   shot(dir, "main_10nm");
   s_settings.range_nm = 50;
   app_ui_settings_changed();
+  s_settings.al_mil = true;
   sheet_bridge_push();
 
   // The settings sheet, a page at a time, then the screens that lie over it.
