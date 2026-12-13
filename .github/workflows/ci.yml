@@ -1,11 +1,23 @@
-# Builds the simulator and runs the logic checks, then compiles the firmware.
-# It publishes nothing: there is no release or deploy step here by design.
+# Every push and pull request builds the simulator and both firmware images and
+# runs the logic checks, so breakage is caught without hardware.
+#
+# A push to main also packages the firmware and, once Pages is switched on (see
+# the pages job and docs/RELEASING.md), publishes the web installer with the
+# firmware beside it. A panel's own updater reads the same manifest, so that is
+# also how updates reach panels already in use.
+#
+# A v* tag additionally cuts a GitHub Release with the images attached. The tag
+# must match PUCK_FW_VERSION in src/board_config.h, or packaging fails.
+#
+# Carried over from SigenStorPanel's build.yml (UPSTREAM.md).
 name: CI
 
 on:
   push:
     branches: [dev, main]
+    tags: ['v*']
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -32,16 +44,134 @@ jobs:
 
   firmware:
     runs-on: ubuntu-latest
+    permissions:
+      # Needed only to create the release on a tag.
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install PlatformIO
-        run: pip install platformio
-      - name: Compile for the panel
-        run: pio run -e panel
-      - uses: actions/upload-artifact@v4
+
+      # The ESP32-P4 toolchain is several hundred megabytes. The project keeps
+      # its own PlatformIO core (core_dir in platformio.ini), so that is the
+      # directory cached, not ~/.platformio.
+      - name: Cache PlatformIO
+        uses: actions/cache@v4
         with:
-          name: firmware-panel-9
-          path: .pio/build/panel/firmware.bin
+          path: |
+            ~/.platformio-skyradar
+            ~/.cache/pip
+          key: pio-${{ runner.os }}-${{ hashFiles('platformio.ini') }}
+          restore-keys: pio-${{ runner.os }}-
+
+      - name: Install PlatformIO
+        run: pip install --upgrade platformio esptool
+
+      # One image for each generation of the board: V1.1 to V1.3, and V2.0.
+      - name: Compile for both boards
+        run: pio run -e panel -e panel-v2
+
+      # On tags this feeds the release; on main it feeds the installer page.
+      - name: Package
+        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+        run: tools/package_release.sh
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          # One update image and one whole-flash image for each board. A
+          # Release's asset names are flat, so these carry the slug.
+          files: |
+            dist/firmware-*.bin
+            dist/merged-*.bin
+          generate_release_notes: true
+
+      # Handed to the pages job, which cannot see this job's workspace.
+      - name: Keep the packaged firmware for the installer
+        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-artifacts
+          path: dist/
+
+      # On other branches, the plain images, to flash by hand.
+      - name: Keep the firmware images
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-artifact@v4
+        with:
+          name: firmware
+          path: |
+            .pio/build/panel/firmware.bin
+            .pio/build/panel/firmware.factory.bin
+            .pio/build/panel-v2/firmware.bin
+            .pio/build/panel-v2/firmware.factory.bin
+
+      # The ELFs these images came from, to turn a crash's addresses (the Device
+      # page's Crash details) into functions and lines. Only these will do: a
+      # local build of the same commit lays the code out differently.
+      - name: Keep the ELFs for decoding crashes
+        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-artifact@v4
+        with:
+          name: firmware-elf
+          path: |
+            .pio/build/panel/firmware.elf
+            .pio/build/panel-v2/firmware.elf
+          retention-days: 90
+
+  # Publishes the installer to Pages, with the firmware alongside it.
+  #
+  # Off until two things are set on GitHub (docs/RELEASING.md):
+  #
+  #   Settings > Pages > Source: GitHub Actions
+  #   Settings > Secrets and variables > Actions > Variables: PAGES_ENABLED = true
+  #
+  # Pages for a private repository needs a paid GitHub plan; the published site
+  # is public either way, which is the point: a panel fetches its updates from
+  # it without a token.
+  #
+  # Deploys from main, not from a tag: the github-pages environment allows main
+  # by default and needs a rule for anything else. So the installer and the
+  # updater both offer whatever main's PUCK_FW_VERSION says. The version bump is
+  # the gate; a push to main without one publishes nothing a panel will install.
+  #
+  # The page and the firmware it flashes have to come from the same origin:
+  # GitHub release assets send no CORS header, so a page fetching them from
+  # elsewhere is blocked and flashing never starts.
+  pages:
+    if: github.ref == 'refs/heads/main' && vars.PAGES_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    needs: [firmware, simulator]
+    permissions:
+      # A permissions block replaces the defaults, so contents: read has to be
+      # spelled out or checkout cannot read a private repository.
+      contents: read
+      # download-artifact reads this run's artifacts through the Actions API.
+      actions: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Collect the firmware built above
+        uses: actions/download-artifact@v4
+        with:
+          name: release-artifacts
+          path: web/installer
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: web/installer
+      # deploy-pages lists this run's artifacts straight after the upload, and
+      # the new one can take longer than that to appear (seen on SigenStorPanel,
+      # 2026-11-26: "No artifacts named github-pages"). A re-run does not help.
+      - name: Let the artifact list catch up
+        run: sleep 20
+      - id: deploy
+        uses: actions/deploy-pages@v4
