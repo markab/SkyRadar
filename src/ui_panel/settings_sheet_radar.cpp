@@ -215,6 +215,8 @@ void refresh() {
   lv_label_set_text(s_receiver, s_cfg.local_host[0] != '\0' ? s_cfg.local_host : "Tap to set");
   lv_label_set_text(s_feed_hint,
                     local ? "adsb.fi stands in when it does not answer."
+                    : s_cfg.feed == FeedChoice::AdsbLol
+                          ? "adsb.lol allows 500 readings a day. When they are spent, adsb.fi is read."
                           : "Automatic reads adsb.fi and moves to adsb.lol when it cannot be reached.");
   const int poll = nearest_step(POLL_STEPS, s_cfg.poll_s);
   set_slider(s_poll, poll);

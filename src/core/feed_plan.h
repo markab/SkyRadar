@@ -44,7 +44,14 @@ class FeedPlan {
 
   // Tell it how each poll went. `http_status` is 0 when there was no answer.
   void succeeded(const Settings& settings, FeedProvider provider);
-  void failed(const Settings& settings, FeedProvider provider, int http_status, uint32_t now_ms);
+  // `retry_after_s` is the feed's Retry-After on a 429, or 0 when it gave none.
+  void failed(const Settings& settings, FeedProvider provider, int http_status, uint32_t now_ms,
+              uint32_t retry_after_s = 0);
+
+  // adsb.lol has said its daily allowance is spent (it gives 500 requests a
+  // day without a key: forty minutes at one every five seconds). Until the
+  // time it named, adsb.fi is read instead, whatever the choice of feed.
+  bool lol_spent(uint32_t now_ms) const;
 
   // How long to wait before the next poll: the owner's interval when all is
   // well, longer after failures, a minute at least when the feed said to slow down.
@@ -63,4 +70,6 @@ class FeedPlan {
   bool slow_down_ = false;       // the last failure was a 429
   bool on_fallback_ = false;
   uint32_t fallback_since_ms_ = 0;
+  bool lol_spent_ = false;
+  uint32_t lol_spent_at_ms_ = 0, lol_spent_for_ms_ = 0;
 };

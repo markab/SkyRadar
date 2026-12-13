@@ -152,6 +152,22 @@ void test_feed_plan() {
   check(plan.provider(st, 3000 + 6 * 60000) == FeedProvider::AdsbFi, "and stays when it answers");
   plan.failed(st, FeedProvider::AdsbFi, 429, 0);
   check(plan.wait_ms(st) == 60000, "a 429 waits a minute");
+  {
+    // adsb.lol's allowance is by the day: when it is spent, adsb.fi is read.
+    Settings lol = st;
+    lol.feed = FeedChoice::AdsbLol;
+    FeedPlan spent;
+    check(spent.provider(lol, 0) == FeedProvider::AdsbLol, "adsb.lol is read when chosen");
+    spent.failed(lol, FeedProvider::AdsbLol, 429, 1000, 7200);
+    check(spent.provider(lol, 2000) == FeedProvider::AdsbFi && spent.wait_ms(lol) == 5000,
+          "a 429 from adsb.lol moves to adsb.fi at once");
+    check(spent.provider(lol, 1000 + 7199 * 1000u) == FeedProvider::AdsbFi, "and stays for as long as it said");
+    check(spent.provider(lol, 1000 + 7200 * 1000u) == FeedProvider::AdsbLol, "then adsb.lol is read again");
+    FeedPlan unsaid;
+    unsaid.failed(lol, FeedProvider::AdsbLol, 429, 0);
+    check(unsaid.provider(lol, 3599 * 1000u) == FeedProvider::AdsbFi && unsaid.provider(lol, 3600 * 1000u) == FeedProvider::AdsbLol,
+          "an hour when it gave no time");
+  }
   st.feed = FeedChoice::AdsbLol;
   check(plan.provider(st, 0) == FeedProvider::AdsbLol, "a chosen feed is the one asked");
   st.feed = FeedChoice::AdsbFi;

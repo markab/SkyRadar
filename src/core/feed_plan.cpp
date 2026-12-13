@@ -92,6 +92,9 @@ FeedProvider FeedPlan::provider(const Settings& settings, uint32_t now_ms) const
   if (settings.feed == FeedChoice::AdsbFi) {
     return FeedProvider::AdsbFi;
   }
+  if (lol_spent(now_ms)) {
+    return FeedProvider::AdsbFi;
+  }
   if (settings.feed == FeedChoice::AdsbLol) {
     return FeedProvider::AdsbLol;
   }
@@ -99,6 +102,10 @@ FeedProvider FeedPlan::provider(const Settings& settings, uint32_t now_ms) const
     return FeedProvider::AdsbLol;
   }
   return FeedProvider::AdsbFi;
+}
+
+bool FeedPlan::lol_spent(uint32_t now_ms) const {
+  return lol_spent_ && now_ms - lol_spent_at_ms_ < lol_spent_for_ms_;
 }
 
 void FeedPlan::succeeded(const Settings& settings, FeedProvider provider) {
@@ -113,7 +120,21 @@ void FeedPlan::succeeded(const Settings& settings, FeedProvider provider) {
 }
 
 void FeedPlan::failed(const Settings& settings, FeedProvider provider, int http_status,
-                      uint32_t now_ms) {
+                      uint32_t now_ms, uint32_t retry_after_s) {
+  if (provider == FeedProvider::AdsbLol && http_status == 429) {
+    // Its allowance is a day's, so asking again in a minute only spends more
+    // of nothing. Leave it until it said, or an hour when it did not say, and
+    // carry on at once with adsb.fi.
+    uint32_t wait_s = retry_after_s ? retry_after_s : 3600;
+    if (wait_s < 60) wait_s = 60;
+    if (wait_s > 24 * 3600) wait_s = 24 * 3600;
+    lol_spent_ = true;
+    lol_spent_at_ms_ = now_ms;
+    lol_spent_for_ms_ = wait_s * 1000u;
+    failures_ = 0;
+    slow_down_ = false;
+    return;
+  }
   ++failures_;
   slow_down_ = http_status == 429;
   const bool first_choice = (settings.feed == FeedChoice::Automatic && provider == FeedProvider::AdsbFi) ||

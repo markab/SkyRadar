@@ -268,7 +268,7 @@ The network in use with its signal, address and channel, the saved networks with
 | Option | What it does |
 |---|---|
 | **Latitude, Longitude** | The centre of the radar. |
-| **Feed** | Where positions come from: adsb.fi, adsb.lol, **Automatic** (adsb.fi, moving to adsb.lol when it cannot be reached) or **Local**, [your own receiver](#using-your-own-receiver). |
+| **Feed** | Where positions come from: adsb.fi, adsb.lol, **Automatic** (adsb.fi, moving to adsb.lol when it cannot be reached) or **Local**, [your own receiver](#using-your-own-receiver). adsb.lol allows 500 readings a day without a key, which is about forty minutes at one every five seconds; when it says they are spent, the panel reads adsb.fi until the time adsb.lol names. |
 | **Refresh every** | How often the feed is read. Below it, how long ago the last reading arrived, from where, and how many have failed in a row. |
 | **Routes** | Look up the operator, type and route of an aircraft you open. |
 | **Photographs** | Fetch a photograph of an aircraft you open. |

@@ -43,6 +43,7 @@ char* s_body = nullptr;
 constexpr size_t PACKED_MAX = 256 * 1024;
 char* s_packed = nullptr;
 tinfl_decompressor* s_inflater = nullptr;
+uint32_t s_retry_after_s = 0;   // from the last reply, when it was a 429
 size_t s_last_packed = 0;   // how many bytes the last reply was on the wire, if compressed
 
 // Shared with the UI thread, under s_lock.
@@ -167,9 +168,11 @@ int http_get(const char* url, size_t* length) {
   // Compressed if the server will: see gunzip().
   const bool may_pack = s_packed != nullptr && s_inflater != nullptr;
   if (may_pack) http.setAcceptEncoding("gzip");
-  static const char* kept[] = {"Content-Encoding"};
-  http.collectHeaders(kept, 1);
+  static const char* kept[] = {"Content-Encoding", "Retry-After"};
+  http.collectHeaders(kept, 2);
   int status = http.GET();
+  // Seconds, when a feed says how long to stay away (a date reads as 0).
+  s_retry_after_s = status == 429 ? static_cast<uint32_t>(http.header("Retry-After").toInt()) : 0;
   if (status == HTTP_CODE_OK) {
     const bool packed = may_pack && http.header("Content-Encoding").equalsIgnoreCase("gzip");
     BodyWriter writer;
@@ -238,7 +241,11 @@ bool poll_once(const Settings& settings, FeedPlan* plan) {
       parsed.with_position = static_cast<int>(fixes.size());
     }
   } else {
-    plan->failed(settings, provider, http > 0 ? http : 0, millis());
+    plan->failed(settings, provider, http > 0 ? http : 0, millis(), s_retry_after_s);
+    if (provider == FeedProvider::AdsbLol && http == 429) {
+      Serial.printf("[feed] adsb.lol: daily allowance spent, retry after %lu s; reading adsb.fi meanwhile\n",
+                    static_cast<unsigned long>(s_retry_after_s));
+    }
     if (http == HTTP_CODE_OK) {
       snprintf(error, sizeof(error), "reply not understood");
     } else {
