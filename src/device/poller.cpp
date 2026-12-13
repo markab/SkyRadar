@@ -145,6 +145,21 @@ size_t gunzip(size_t packed) {
 // when there was no answer. On 200 the body is in s_body, `*length` long.
 int http_get(const char* url, size_t* length) {
   *length = 0;
+  // adsb.fi allows one request a second and counts refusals against the
+  // asker; adsb.lol is treated alike. Readings, searches and the refresh of a
+  // followed flight all come through here, so the gap is kept here, from the
+  // end of one request to the start of the next, whichever of them it was.
+  const bool feed = strstr(url, "adsb.fi/") != nullptr || strstr(url, "adsb.lol/") != nullptr;
+  static uint32_t last_feed_ms = 0;
+  if (feed && last_feed_ms != 0) {
+    const uint32_t since = millis() - last_feed_ms;
+    if (since < MIN_GAP_MS) vTaskDelay(pdMS_TO_TICKS(MIN_GAP_MS - since));
+  }
+  struct Stamp {
+    bool on;
+    uint32_t* at;
+    ~Stamp() { if (on) *at = millis() | 1u; }
+  } stamp{feed, &last_feed_ms};
   // The owner's own receiver speaks plain http on the home network; everything
   // else is https.
   const bool secure = strncmp(url, "http://", 7) != 0;
@@ -446,7 +461,7 @@ void poll_task(void*) {
         follow_hex = 0;
         SearchResult result = online ? flight_search(query, first, fetcher, &report.fix)
                                      : SearchResult::Failed;
-        if (result == SearchResult::Failed && online && may_switch) {
+        if (result == SearchResult::Failed && online && may_switch && !plan.lol_spent(millis())) {
           result = flight_search(query, other_feed(first), fetcher, &report.fix);
         }
         report.kind = result == SearchResult::Found    ? FollowReport::Found
@@ -464,7 +479,7 @@ void poll_task(void*) {
       } else if (follow_hex != 0 && online &&
                  static_cast<int32_t>(millis() - follow_next_ms) >= 0) {
         SearchResult result = flight_refresh(follow_hex, first, fetcher, &report.fix);
-        if (result == SearchResult::Failed && may_switch) {
+        if (result == SearchResult::Failed && may_switch && !plan.lol_spent(millis())) {
           result = flight_refresh(follow_hex, other_feed(first), fetcher, &report.fix);
         }
         // Heard: as often as the owner's interval. Not heard: twice a minute
