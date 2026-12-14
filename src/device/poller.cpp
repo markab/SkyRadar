@@ -51,6 +51,7 @@ std::vector<AircraftFix> s_fixes;
 bool s_fixes_new = false;
 PollStatus s_status;
 bool s_wake = false;
+bool s_paused = false;
 struct LookupRequest {
   bool pending = false;
   uint32_t hex = 0;
@@ -420,6 +421,7 @@ void poll_task(void*) {
     s_photo_request.pending = false;
     wake = s_wake;
     s_wake = false;
+    const bool paused = s_paused;
     const bool following = s_follow.on;
     const bool searching = s_follow.searching;
     char query[sizeof(s_follow.query)];
@@ -455,7 +457,12 @@ void poll_task(void*) {
     }
     const bool due = !polled || static_cast<int32_t>(millis() - next_poll_ms) >= 0;
     const bool spaced = !polled || millis() - last_request_ms >= MIN_GAP_MS;
-    if (following) {
+    if (paused) {
+      // The screen is dark and no alert is wanted: nothing is fetched. The
+      // first reading is due the moment that ends.
+      next_poll_ms = millis();
+      follow_next_ms = millis();
+    } else if (following) {
       const FeedProvider first = feed_wide(plan.provider(settings, millis()));
       const bool may_switch = settings.feed == FeedChoice::Automatic || settings.feed == FeedChoice::Local;
       FollowReport report;
@@ -549,6 +556,20 @@ PollStatus poller_status() {
   const PollStatus copy = s_status;
   xSemaphoreGive(s_lock);
   return copy;
+}
+
+void poller_set_paused(bool paused) {
+  if (s_task == nullptr) {
+    return;
+  }
+  xSemaphoreTake(s_lock, portMAX_DELAY);
+  const bool changed = s_paused != paused;
+  s_paused = paused;
+  xSemaphoreGive(s_lock);
+  if (changed) {
+    Serial.printf("[feed] %s\n", paused ? "paused: the screen is off" : "reading again");
+    xTaskNotifyGive(s_task);
+  }
 }
 
 void poller_wake() {

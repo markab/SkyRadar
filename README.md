@@ -232,7 +232,7 @@ is which.
 | **New aircraft** | A soft tick each time an aircraft comes on to the radar. Off by default. |
 
 Sounds stay silent in the overnight hours, while the room sensor sees nobody, and during
-an update, unless **Alert in quiet hours** is on (see [Alerts](#alerts)).
+an update, unless **Alert while the screen is off** is on (see [Alerts](#alerts)).
 
 ### Radar
 
@@ -332,7 +332,7 @@ file somewhere else, type the whole path, for example
 | **Times** | How many times it repeats: 1, 2, 3 or 5, or no limit. An aircraft that leaves and comes back starts afresh. |
 | **Emergency squawk: Alert when seen** | The same, with the squawk shown on its row, for an aircraft squawking 7500 (unlawful interference), 7600 (radio failure) or 7700 (general emergency), anywhere on the radar. |
 | **Wake the screen** | Light the screen for an alert when it is dimmed or off. |
-| **Alert in quiet hours** | Off: alerts are silent and the screen stays dark in the overnight hours. On: they sound and wake the screen regardless. |
+| **Alert while the screen is off** | Off: while the screen is off, in the overnight hours or because the room is empty, the feed is not read at all, so nothing is downloaded and nothing alerts; reading starts again the moment the screen lights. On: the feed is read throughout, and an alert sounds and wakes the screen. |
 
 Which aircraft count as military is decided by the feed's own database flag, not by the
 panel. It is good but not complete, and it marks some civil-registered government

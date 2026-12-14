@@ -141,14 +141,14 @@ void host_open_settings() {
   settings_sheet_open(settings_sheet_page(), true);
 }
 
-// The alert sounds obey "Alert in quiet hours"; the rest are plain.
+// The alert sounds obey "Alert while the screen is off"; the rest are plain.
 void host_play_cue(uint8_t cue) {
   const bool alert = cue == kCueMilitary || cue == kCueEmergency;
   sound_play(cue, alert && settings_get().al_quiet);
 }
 
-// An alert wants the screen. Overnight that is the owner's choice; an empty
-// room is exactly when "Wake the screen" earns its keep.
+// An alert wants the screen. Overnight that is the owner's choice. (With the
+// screen off and that choice off, the feed is not read, so none arrives.)
 void host_wake_screen() {
   if (in_overnight_window() && !settings_get().al_quiet) {
     return;
@@ -481,6 +481,24 @@ void apply_screen_schedule() {
   display_set_sleep(true);
 }
 
+// With the screen off there is nobody to show aircraft to, so the feed is not
+// read: unless the owner wants alerts then, which need it.
+void apply_feed_pause() {
+  const Settings& settings = settings_get();
+  const bool alerts_wanted = settings.al_quiet && (settings.al_mil || settings.al_emerg);
+  const bool pause = display_asleep() && !alerts_wanted;
+  static bool paused = false;
+  if (pause == paused) {
+    return;
+  }
+  paused = pause;
+  poller_set_paused(pause);
+  if (!pause) {
+    // Who arrived in the dark is not news: the first reading back is a seed.
+    s_alerts.reseed();
+  }
+}
+
 // ----------------------------------------------------------------- the feed ---
 
 // A new reading from the network task: into the store, past the alert rules,
@@ -665,6 +683,7 @@ void loop() {
 
   apply_idle_dim();
   apply_screen_schedule();
+  apply_feed_pause();
   sound_set_quiet(in_overnight_window() || room_is_empty() || updater_wants_internal_ram());
 
   // How long the screen work takes, said every 10 s: the worst and the average

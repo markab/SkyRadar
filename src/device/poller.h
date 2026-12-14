@@ -37,6 +37,11 @@ PollStatus poller_status();
 // Read again now rather than at the next interval: the home or range changed.
 void poller_wake();
 
+// Stop reading the feed (and a followed flight) while nobody can see it and no
+// alert is wanted; lookups and update checks carry on. Reading starts again
+// at once when the pause ends.
+void poller_set_paused(bool paused);
+
 // Ask who flies an aircraft and where it is going. One at a time: a second
 // request replaces one not yet started.
 void poller_request_lookup(uint32_t hex, const char* flight);

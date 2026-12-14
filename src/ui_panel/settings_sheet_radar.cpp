@@ -609,8 +609,9 @@ void alerts_build_page(lv_obj_t* tile) {
   s_al_times = choice_row(left, "Times", TIMES, 400, on_times);
   divider(left);
   flag_row(left, "Wake the screen", &s_al_wake);
-  flag_row(left, "Alert in quiet hours", &s_al_quiet);
-  hint(left, "Off: silent and dark in the overnight hours.");
+  flag_row(left, "Alert while the screen is off", &s_al_quiet);
+  hint(left, "Off: with the screen off, overnight or in an empty room, nothing is "
+             "downloaded and nothing alerts.");
 
   lv_obj_t* right = card(body, 360, CARD_H);
   caption(right, "EMERGENCY SQUAWK");
