@@ -372,6 +372,14 @@ void rebuild_rows() {
   if (!s_settings->has_home) snprintf(sub, sizeof sub, "home not set");
   else snprintf(sub, sizeof sub, "within %s of Home", range_text);
   set_text(s_list_title, title);
+  // The count grows: when the full line no longer fits beside it, "of Home" goes.
+  lv_point_t title_size, sub_size;
+  lv_txt_get_size(&title_size, title, theme::font(32), 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+  lv_txt_get_size(&sub_size, sub, theme::font(18), 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+  const lv_coord_t room = kPanelW - 24 - (24 + title_size.x + 12);
+  if (sub_size.x > room && s_settings->has_home) snprintf(sub, sizeof sub, "within %s", range_text);
+  lv_obj_set_width(s_list_sub, room);
+  lv_obj_set_x(s_list_sub, kPanelW - 24 - room);
   set_text(s_list_sub, sub);
 }
 
