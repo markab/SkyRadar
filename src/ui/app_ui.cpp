@@ -402,11 +402,6 @@ void rebuild_rows() {
   else if (s_settings->max_ac != 0 && within > s_settings->max_ac)
     snprintf(sub, sizeof sub, "nearest %u shown", static_cast<unsigned>(s_settings->max_ac));
   set_text(s_list_title, title);
-  lv_point_t title_size;
-  lv_txt_get_size(&title_size, title, theme::font(32), 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-  const lv_coord_t room = kPanelW - 24 - (24 + title_size.x + 12);
-  lv_obj_set_width(s_list_sub, room);
-  lv_obj_set_x(s_list_sub, kPanelW - 24 - room);
   set_text(s_list_sub, sub);
 }
 
@@ -926,7 +921,7 @@ void refresh_chrome() {
     set_text(s_scope_note, "");
   }
 
-  if (s_clock_h >= 0 && s_mode == Mode::List) {
+  if (s_clock_h >= 0) {
     char clock[16];
     snprintf(clock, sizeof clock, "%02d:%02d", s_clock_h, s_clock_m);
     set_text(s_clock, clock);
@@ -966,16 +961,15 @@ void build(lv_obj_t* screen) {
     lv_obj_set_style_bg_opa(l, LV_OPA_COVER, 0);
   }
 
-  lv_obj_t* range_back = plain(screen, 16, 16, 228, 72);
-  lv_obj_set_style_bg_color(range_back, theme::colour(theme::kBg), 0);
-  lv_obj_set_style_bg_opa(range_back, LV_OPA_80, 0);
-  lv_obj_set_style_radius(range_back, 36, 0);
-  round_button(screen, 24, 24, '-', on_minus);
-  round_button(screen, 176, 24, '+', on_plus);
-  s_range_caption = text(screen, 80, 30, 14, theme::kMuted);
+  // The range, at the head of the panel on every page: each page begins below it.
+  for (lv_obj_t* b : {round_button(screen, kPanelX + 24, 12, '-', on_minus),
+                      round_button(screen, kPanelX + 24 + 44 + 104, 12, '+', on_plus)}) {
+    lv_obj_set_size(b, 44, 44);
+  }
+  s_range_caption = text(screen, kPanelX + 72, 6, 14, theme::kMuted);
   lv_obj_set_width(s_range_caption, 96);
   lv_obj_set_style_text_align(s_range_caption, LV_TEXT_ALIGN_CENTER, 0);
-  s_range_label = text(screen, 80, 42, 20, theme::kText);
+  s_range_label = text(screen, kPanelX + 72, 22, 20, theme::kText);
   lv_obj_set_width(s_range_label, 96);
   lv_obj_set_style_text_align(s_range_label, LV_TEXT_ALIGN_CENTER, 0);
 
@@ -986,10 +980,10 @@ void build(lv_obj_t* screen) {
 
   // ---- list
   s_list_page = plain(screen, kPanelX + 1, 0, kPanelW - 1, 600);
-  lv_obj_t* find = button(s_list_page, 24, 22, 168, 40, "Find a flight", theme::kControl, on_find, 18);
+  lv_obj_t* find = button(s_list_page, kPanelW - 24 - 168, 74, 168, 40, "Find a flight", theme::kControl, on_find, 18);
   lv_obj_set_ext_click_area(find, 8);
-  s_list_title = text(s_list_page, 24, 80, 32, theme::kText);
-  s_list_sub = text_right(s_list_page, kPanelW - 24, 92, 18, theme::kMuted, 230);
+  s_list_title = text(s_list_page, 24, 70, 32, theme::kText);
+  s_list_sub = text(s_list_page, 24, 106, 14, theme::kMuted);
   hairline(s_list_page, 0, 128, kPanelW);
   s_list_box = plain(s_list_page, 0, 129, kPanelW, 427);
   lv_obj_add_flag(s_list_box, LV_OBJ_FLAG_SCROLLABLE);
@@ -997,7 +991,7 @@ void build(lv_obj_t* screen) {
   lv_obj_set_scrollbar_mode(s_list_box, LV_SCROLLBAR_MODE_ACTIVE);
 
   // ---- detail
-  s_detail_page = plain(screen, kPanelX + 1, 0, kPanelW - 1, 600);
+  s_detail_page = plain(screen, kPanelX + 1, 44, kPanelW - 1, 556);
   round_button(s_detail_page, 20, 24, '<', on_back);
   s_d_call = text(s_detail_page, 90, 22, 32, theme::kText);
   s_d_oper = text(s_detail_page, 90, 60, 18, theme::kMuted);
@@ -1040,11 +1034,11 @@ void build(lv_obj_t* screen) {
   build_grid(s_detail_page, 376, s_d_val, s_d_unit);
   // Track keeps the radar on home and shows this aircraft alone; Follow moves
   // the map with it, as far as it goes.
-  s_d_track = button(s_detail_page, 24, 504, 180, 56, "Track", theme::kAccent, on_track);
-  s_d_follow = button(s_detail_page, 24 + 180 + 16, 504, 180, 56, "Follow", theme::kControl, on_follow);
+  s_d_track = button(s_detail_page, 24, 500, 180, 48, "Track", theme::kAccent, on_track);
+  s_d_follow = button(s_detail_page, 24 + 180 + 16, 500, 180, 48, "Follow", theme::kControl, on_follow);
 
   // ---- tracking
-  s_track_page = plain(screen, kPanelX + 1, 0, kPanelW - 1, 600);
+  s_track_page = plain(screen, kPanelX + 1, 52, kPanelW - 1, 548);
   s_t_call = text(s_track_page, 24, 22, 32, theme::kText);
   lv_obj_t* pill = plain(s_track_page, 0, 0, 104, 26);
   lv_obj_set_style_bg_color(pill, theme::colour(theme::kAccent), 0);
@@ -1081,7 +1075,7 @@ void build(lv_obj_t* screen) {
   button(s_track_page, 24 + 240 + 16, 440 + 24, 120, 56, "Details", theme::kControl, on_details, 20);
 
   // ---- following a flight
-  s_follow_page = plain(screen, kPanelX + 1, 0, kPanelW - 1, 600);
+  s_follow_page = plain(screen, kPanelX + 1, 52, kPanelW - 1, 548);
   s_f_call = text(s_follow_page, 24, 22, 32, theme::kText);
   s_f_pill = plain(s_follow_page, 0, 0, 112, 26);
   lv_obj_set_style_bg_opa(s_f_pill, LV_OPA_COVER, 0);
@@ -1129,7 +1123,7 @@ void build(lv_obj_t* screen) {
   s_f_details = button(s_follow_page, 24 + 240 + 16, 464, 120, 56, "Details", theme::kControl, on_follow_details, 20);
 
   // ---- over everything
-  s_clock = text_right(screen, 1024 - 24, 34, 24, theme::kMuted, 90);
+  s_clock = text_right(screen, 1024 - 24, 20, 24, theme::kMuted, 90);
 
   // The settings handle: a 120x5 bar in a hit area a thumb can find.
   lv_obj_t* handle_area = plain(screen, 412, 544, 200, 48);

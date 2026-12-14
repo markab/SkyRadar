@@ -58,7 +58,7 @@ when a military aircraft or an emergency comes into range.
 
 ### Radar and list
 
-The radar is on the left and the list on the right. **+** and **−** change the range. An
+The radar is on the left and the list on the right. **+** and **−** at the top of the list change the range. An
 aircraft's colour is its altitude, from grey on the ground through orange, yellow and
 green to blue above 30,000 ft. Military aircraft are purple with a **MIL** tag; an
 emergency is red. Labels move to avoid each other. Tap an aircraft, on the radar or in
