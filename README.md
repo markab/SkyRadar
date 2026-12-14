@@ -102,7 +102,8 @@ Two buttons lead on from here: **Track** and **Follow**.
 <p align="center"><img src="docs/img/sim-tracking.png" width="720" alt="Tracking one aircraft on the radar"></p>
 
 Track keeps the radar on your chosen location and shows only that aircraft: its whole path since you
-chose it, an altitude profile, and a range that widens and narrows to keep it in view.
+chose it and an altitude profile. The range stays where you set it; switch on **Auto range** to have
+it widen and narrow to keep the aircraft in view.
 
 ### Follow, and Find a flight
 

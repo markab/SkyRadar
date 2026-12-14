@@ -24,7 +24,7 @@ const AppHost* s_host = nullptr;
 
 Mode s_mode = Mode::List;
 uint32_t s_focus = 0;            // the selected or tracked aircraft
-bool s_auto_range = true;
+bool s_auto_range = false;
 uint16_t s_track_range = 0;      // the range auto-range has chosen
 uint32_t s_now = 0;
 uint32_t s_last_radar_ms = 0, s_last_panel_ms = 0;
@@ -1028,7 +1028,6 @@ void build(lv_obj_t* screen) {
   lv_obj_set_style_bg_color(s_t_switch, theme::colour(theme::kAccent),
                             static_cast<lv_style_selector_t>(LV_PART_INDICATOR) | LV_STATE_CHECKED);
   lv_obj_set_style_bg_color(s_t_switch, theme::colour(theme::kText), LV_PART_KNOB);
-  lv_obj_add_state(s_t_switch, LV_STATE_CHECKED);
   lv_obj_set_ext_click_area(s_t_switch, 12);
   lv_obj_add_event_cb(s_t_switch, on_auto_range, LV_EVENT_VALUE_CHANGED, nullptr);
   button(s_track_page, 24, 440 + 24, 240, 56, "Stop tracking", theme::kControl, on_stop);
@@ -1438,8 +1437,10 @@ void app_ui_track(uint32_t hex) {
   s_focus = hex;
   s_store->set_focus(hex);
   s_track_start_ms = s_now;
-  s_auto_range = true;
+  // Track thins the scope to one aircraft and leaves the range alone; the
+  // switch on its page is there for one about to fly off the edge.
+  s_auto_range = false;
   s_track_range = 0;
-  lv_obj_add_state(s_t_switch, LV_STATE_CHECKED);
+  lv_obj_clear_state(s_t_switch, LV_STATE_CHECKED);
   show_page(Mode::Tracking);
 }
