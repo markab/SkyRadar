@@ -72,6 +72,11 @@ the list, to open it.
 <tr><td align="center">10 nm</td><td align="center">250 nm</td></tr>
 </table>
 
+The map can be plain lines or shaded in **colour**, land against sea, and **rain** from
+RainViewer can be drawn under the aircraft. Both are under Settings, Radar.
+
+<p align="center"><img src="docs/img/sim-main-rain.png" width="720" alt="The radar with the coloured map and rain"></p>
+
 Aircraft can also be drawn as **symbols by type**: narrow-body and wide-body airliners,
 four-engined heavies, business jets, turboprops, light aircraft, gliders, helicopters,
 fast jets, military transports and balloons. The second line of each label can be the
@@ -338,7 +343,7 @@ file somewhere else, type the whole path, for example
 | **Military aircraft: Alert when one is near** | The alert distance ringed on the radar, the aircraft pinned to the head of the list and the military sound when a military aircraft comes within the distance set by **Within**. Slide Within to the end for anywhere on the radar. |
 | **Repeat** | Once for each aircraft, or again every 15 or 30 seconds, or 1 or 5 minutes, while it stays in range. |
 | **Times** | How many times it repeats: 1, 2, 3 or 5, or no limit. An aircraft that leaves and comes back starts afresh. |
-| **Emergency squawk: Alert when seen** | A red edge to the screen, the aircraft pinned to the head of the list with its squawk shown and the emergency sound, for an aircraft squawking 7500 (unlawful interference), 7600 (radio failure) or 7700 (general emergency), anywhere on the radar. |
+| **Emergency squawk: Alert when seen** | The aircraft ringed on the radar and pinned to the head of the list with its squawk shown and the emergency sound, for an aircraft squawking 7500 (unlawful interference), 7600 (radio failure) or 7700 (general emergency), anywhere on the radar. |
 | **Wake the screen** | Light the screen for an alert when it is dimmed or off. |
 | **Alert in quiet hours** | Off: in the overnight hours nothing alerts, and the feed is not read at all, so nothing is downloaded. On: the feed is read through the night, and an alert sounds and wakes the screen. |
 | **Alert in an empty room** | The same choice for when the room sensor sees nobody and has turned the screen off. Reading starts again the moment the screen lights. |

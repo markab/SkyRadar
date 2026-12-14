@@ -72,7 +72,6 @@ lv_obj_t* s_splash = nullptr;
 uint32_t s_splash_since = 0;
 constexpr uint32_t kSplashMs = 2500;
 lv_obj_t* s_handle;
-lv_obj_t* s_edge;
 lv_obj_t* s_clock;
 
 lv_obj_t* s_list_page;
@@ -807,19 +806,14 @@ void show_page(Mode mode) {
   s_seen_generation = 0xFFFFFFFF;
 }
 
-void edge_pulse(void* obj, int32_t value) {
-  lv_obj_set_style_border_opa(static_cast<lv_obj_t*>(obj), static_cast<lv_opa_t>(value), 0);
-}
-
 void refresh_banner() {
   char message[96] = "";
   uint32_t bg = theme::kBannerInfo, fg = theme::kText;
   // While a flight is followed the aircraft near home are not being read, so
   // there is nothing true to say about them.
-  // An alert has no banner: the red edge, the ring on the scope and the row
+  // An alert has no banner and no frame: the ring on the scope and the row
   // pinned to the head of the list say it. The banner is for the panel's own
   // troubles.
-  const Aircraft* alert = s_alerts->active_hex() && s_mode != Mode::Follow ? s_store->find(s_alerts->active_hex()) : nullptr;
   if (!s_feed.wifi) {
     snprintf(message, sizeof message, "No WiFi. Tap to choose a network");
     bg = theme::kBannerAmber;
@@ -839,7 +833,6 @@ void refresh_banner() {
   // The red edge is for an emergency squawk alone. A military aircraft has its
   // ring on the radar and its coloured row at the head of the list, and the
   // edge only got in the way of the words beneath it.
-  const bool alerting = alert != nullptr && s_alerts->active_kind() == AlertKind::Emergency;
   if (!message[0]) {
     lv_obj_add_flag(s_banner, LV_OBJ_FLAG_HIDDEN);
   } else {
@@ -851,22 +844,6 @@ void refresh_banner() {
     // to it: a banner always says something more pressing.
     lv_obj_update_layout(s_banner);
     lv_obj_set_pos(s_banner, theme::kScopeCx - lv_obj_get_width(s_banner) / 2, 538);
-  }
-  const bool edge_on = !lv_obj_has_flag(s_edge, LV_OBJ_FLAG_HIDDEN);
-  if (alerting && !edge_on) {
-    lv_obj_clear_flag(s_edge, LV_OBJ_FLAG_HIDDEN);
-    lv_anim_t a;
-    lv_anim_init(&a);
-    lv_anim_set_var(&a, s_edge);
-    lv_anim_set_exec_cb(&a, edge_pulse);
-    lv_anim_set_values(&a, 255, 90);
-    lv_anim_set_time(&a, 700);
-    lv_anim_set_playback_time(&a, 700);
-    lv_anim_set_repeat_count(&a, 12);   // about 17 s, then steady
-    lv_anim_start(&a);
-  } else if (!alerting && edge_on) {
-    lv_anim_del(s_edge, edge_pulse);
-    lv_obj_add_flag(s_edge, LV_OBJ_FLAG_HIDDEN);
   }
 }
 
@@ -1148,17 +1125,6 @@ void build(lv_obj_t* screen) {
   s_banner_label = text(s_banner, 0, 0, 18, theme::kText);
   lv_obj_align(s_banner_label, LV_ALIGN_LEFT_MID, 0, 0);
   lv_obj_add_flag(s_banner, LV_OBJ_FLAG_HIDDEN);
-
-  // On the very edge of the glass, outside the status lines in the corner.
-  s_edge = plain(screen, 0, 0, 1024, 600);
-  lv_obj_set_style_border_color(s_edge, theme::colour(theme::kAlarm), 0);
-  lv_obj_set_style_border_width(s_edge, 6, 0);
-  lv_obj_set_style_radius(s_edge, 20, 0);
-  // Only a frame to look at. An object takes touches unless told not to, and
-  // this one lies over the whole screen: while an alert was up it swallowed
-  // every tap, the banner's and the range buttons' included.
-  lv_obj_clear_flag(s_edge, LV_OBJ_FLAG_CLICKABLE);
-  lv_obj_add_flag(s_edge, LV_OBJ_FLAG_HIDDEN);
 
   // ---- find a flight: over the whole screen, for the room a keyboard needs
   s_search = plain(screen, 0, 0, 1024, 600);

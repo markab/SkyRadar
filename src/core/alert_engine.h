@@ -13,7 +13,7 @@
 //    not go off at once.
 //  - Leaving needs 10 % more distance than entering, so an aircraft flying
 //    along the edge does not alert again and again. That margin is for the
-//    sound only: the banner and the red edge clear at the line, and when the
+//    sound only: the ring and the pinned row clear at the line, and when the
 //    aircraft's position is more than 20 s old.
 
 #pragma once
