@@ -157,6 +157,12 @@ void data_open_latitude();
 const char* data_receiver();
 bool data_set_receiver(const char* typed, char* error, size_t error_size);
 
+// settings_sheet_licence.cpp: the licence and the credits.
+void licence_build_modal(lv_obj_t* root);
+void licence_open();
+bool licence_modal_open();
+void licence_close();
+
 // settings_sheet_crash.cpp: why the panel last started, and the saved crash.
 void crash_build_modal(lv_obj_t* root);
 void crash_set(const SheetCrash& crash);

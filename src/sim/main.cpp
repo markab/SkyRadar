@@ -640,6 +640,9 @@ int shots(const char* dir) {
     snprintf(name, sizeof name, "settings_%s", PAGES[i]);
     shot(dir, name);
   }
+  settings_sheet_show_licence();
+  shot(dir, "settings_licence");
+  settings_sheet_close(false);
   settings_sheet_open(SheetPage::Data, false);
   settings_sheet_show_keypad(true);
   shot(dir, "settings_keypad");

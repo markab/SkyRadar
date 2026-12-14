@@ -240,6 +240,8 @@ void settings_sheet_show_password(const char* ssid, bool secure);
 void settings_sheet_show_entry(SheetEntry entry);
 // The Device page's crash view, over whatever page is open.
 void settings_sheet_show_crash();
+// And its licence view.
+void settings_sheet_show_licence();
 
 // Types into the password field and presses Join, as fingers would. For the sim.
 void settings_sheet_type_password(const char* text);

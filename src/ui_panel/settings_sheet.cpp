@@ -599,7 +599,7 @@ void slide(int32_t from, int32_t to, lv_anim_ready_cb_t done) {
 }
 
 bool modal_open() {
-  return keypad_is_open() || crash_modal_open() ||
+  return keypad_is_open() || crash_modal_open() || licence_modal_open() ||
          !lv_obj_has_flag(s_picker, LV_OBJ_FLAG_HIDDEN) ||
          !lv_obj_has_flag(s_join_panel, LV_OBJ_FLAG_HIDDEN);
 }
@@ -822,6 +822,8 @@ void build_device(lv_obj_t* tile) {
   // to read it from a panel on the wall.
   lv_obj_t* crash_button = button(device_buttons, "Crash details", COLOUR_CONTROL, PUCK_COLOUR_TEXT);
   lv_obj_add_event_cb(crash_button, [](lv_event_t*) { crash_open(); }, LV_EVENT_CLICKED, nullptr);
+  lv_obj_t* licence_button = button(device_buttons, "Licence", COLOUR_CONTROL, PUCK_COLOUR_TEXT);
+  lv_obj_add_event_cb(licence_button, [](lv_event_t*) { licence_open(); }, LV_EVENT_CLICKED, nullptr);
 
   lv_obj_t* column = plain(body);
   lv_obj_set_size(column, 400, CARD_H);
@@ -1407,6 +1409,7 @@ void settings_sheet_create(lv_obj_t* parent, const SheetActions& actions) {
 
   build_restart_bar(s_root);
   crash_build_modal(s_root);
+  licence_build_modal(s_root);
   keypad_build(s_root);
   build_picker(s_root);
   build_join_panel(s_root);
@@ -1501,6 +1504,7 @@ void settings_sheet_close(bool animate) {
   disarm();
   keypad_close();
   crash_close();
+  licence_close();
   lv_obj_add_flag(s_picker, LV_OBJ_FLAG_HIDDEN);
   lv_obj_add_flag(s_join_panel, LV_OBJ_FLAG_HIDDEN);
   s_join_requested = false;
@@ -1636,6 +1640,10 @@ void settings_sheet_set_sound(const SheetSound& sound) {
 
 void settings_sheet_show_crash() {
   crash_open();
+}
+
+void settings_sheet_show_licence() {
+  licence_open();
 }
 
 const SheetActions& sheet_kit::sheet_actions() {

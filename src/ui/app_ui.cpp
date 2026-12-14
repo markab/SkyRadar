@@ -1189,11 +1189,15 @@ void app_ui_show_splash(const char* version) {
   lv_obj_set_style_bg_opa(s_splash, LV_OPA_COVER, 0);
   lv_obj_add_flag(s_splash, LV_OBJ_FLAG_CLICKABLE);  // nothing beneath is touched by mistake
   lv_obj_t* name = text(s_splash, 0, 0, 52, theme::kText, "SkyRadar");
-  lv_obj_align(name, LV_ALIGN_CENTER, 0, -24);
+  lv_obj_align(name, LV_ALIGN_CENTER, 0, -56);
   char line[32];
   snprintf(line, sizeof line, "Version %s", version);
   lv_obj_t* number = text(s_splash, 0, 0, 20, theme::kMuted, line);
-  lv_obj_align(number, LV_ALIGN_CENTER, 0, 36);
+  lv_obj_align(number, LV_ALIGN_CENTER, 0, 2);
+  lv_obj_t* author = text(s_splash, 0, 0, 20, theme::kText, "By Mark Bateman");
+  lv_obj_align(author, LV_ALIGN_CENTER, 0, 48);
+  lv_obj_t* licence = text(s_splash, 0, 0, 18, theme::kMuted, "MIT licence");
+  lv_obj_align(licence, LV_ALIGN_CENTER, 0, 78);
   s_splash_since = 0;
 }
 
