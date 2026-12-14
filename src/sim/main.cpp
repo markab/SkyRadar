@@ -483,6 +483,12 @@ void run_scenario(double from_s, double to_s) {
 
 int shots(const char* dir) {
   app_ui_set_clock(14, 32);
+  // What the panel shows first.
+  app_ui_show_splash(PUCK_FW_VERSION);
+  settle(3);
+  shot(dir, "splash");
+  s_clock_ms += 3000;
+  settle(3);
   // Military alerts are on only for the two pictures that are about them, so
   // the rest show the radar as it usually looks.
   s_settings.al_mil = false;

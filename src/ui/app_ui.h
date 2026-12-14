@@ -56,6 +56,10 @@ void app_ui_begin(lv_obj_t* screen, AircraftStore* store, Settings* settings, Al
 // Every pass of the main loop.
 void app_ui_tick(uint32_t now_ms);
 
+// The name and the version over everything, for the first moments after
+// start. Call once, after everything else on the screen has been built.
+void app_ui_show_splash(const char* version);
+
 // After each successful poll has been merged into the store.
 void app_ui_on_poll(const AlertEvent& event, uint32_t now_ms);
 

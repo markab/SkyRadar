@@ -643,6 +643,7 @@ void setup() {
   log_stage("ui");
   sheet_begin();
   log_stage("sheet");
+  app_ui_show_splash(PUCK_FW_VERSION);
   display_set_brightness(settings_get().bright);
   lv_timer_handler();
   log_stage("first frame");

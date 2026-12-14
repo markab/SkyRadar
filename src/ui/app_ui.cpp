@@ -59,6 +59,9 @@ lv_obj_t* s_range_label;
 lv_obj_t* s_range_caption;
 lv_obj_t* s_banner;
 lv_obj_t* s_banner_label;
+lv_obj_t* s_splash = nullptr;
+uint32_t s_splash_since = 0;
+constexpr uint32_t kSplashMs = 2500;
 lv_obj_t* s_handle;
 lv_obj_t* s_edge;
 lv_obj_t* s_clock;
@@ -1179,8 +1182,30 @@ namespace {
 void route_to_follow();
 }
 
+void app_ui_show_splash(const char* version) {
+  if (s_splash != nullptr) return;
+  s_splash = plain(lv_layer_top(), 0, 0, 1024, 600);
+  lv_obj_set_style_bg_color(s_splash, theme::colour(theme::kBg), 0);
+  lv_obj_set_style_bg_opa(s_splash, LV_OPA_COVER, 0);
+  lv_obj_add_flag(s_splash, LV_OBJ_FLAG_CLICKABLE);  // nothing beneath is touched by mistake
+  lv_obj_t* name = text(s_splash, 0, 0, 52, theme::kText, "SkyRadar");
+  lv_obj_align(name, LV_ALIGN_CENTER, 0, -24);
+  char line[32];
+  snprintf(line, sizeof line, "Version %s", version);
+  lv_obj_t* number = text(s_splash, 0, 0, 20, theme::kMuted, line);
+  lv_obj_align(number, LV_ALIGN_CENTER, 0, 36);
+  s_splash_since = 0;
+}
+
 void app_ui_tick(uint32_t now_ms) {
   s_now = now_ms;
+  if (s_splash != nullptr) {
+    if (s_splash_since == 0) s_splash_since = now_ms ? now_ms : 1;
+    if (now_ms - s_splash_since >= kSplashMs) {
+      lv_obj_del(s_splash);
+      s_splash = nullptr;
+    }
+  }
   const bool poll = s_store->generation() != s_seen_generation;
 
   if (poll || now_ms - s_last_panel_ms >= 1000) {
