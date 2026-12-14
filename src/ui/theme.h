@@ -26,6 +26,9 @@ static constexpr uint32_t kBannerRed = 0x2E0E0E;
 // The scope.
 static constexpr uint32_t kRing = 0x2C2C2E;
 static constexpr uint32_t kCoast = 0x4A4A50;
+// The map in colour: dark enough that everything drawn over it reads as before.
+static constexpr uint32_t kLand = 0x0E1A11;
+static constexpr uint32_t kSea = 0x050E1C;
 static constexpr uint32_t kBorder = 0x34343A;
 static constexpr uint32_t kAirport = 0x6E6E73;
 static constexpr uint32_t kBase = 0x7A4E96;       // military airfields: the military purple, held back

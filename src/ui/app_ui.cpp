@@ -33,6 +33,8 @@ uint32_t s_track_start_ms = 0;
 
 // The flight being followed across the map, and how much of the map shows.
 FlightFollow s_follow;
+// The details of the flight being followed are open over its page.
+bool s_follow_detail = false;
 constexpr uint16_t kMapSteps[] = {25, 50, 100, 250, 500, 1000, 2500};
 constexpr int kMapStepCount = sizeof(kMapSteps) / sizeof(kMapSteps[0]);
 uint16_t s_map_range = 500;
@@ -95,7 +97,8 @@ lv_obj_t *s_t_val[6], *s_t_unit[6];
 
 lv_obj_t* s_follow_page;
 lv_obj_t *s_f_call, *s_f_pill, *s_f_pill_text, *s_f_sub, *s_f_route, *s_f_live, *s_f_message;
-lv_obj_t *s_f_stats, *s_f_bar, *s_f_fill, *s_f_from, *s_f_to, *s_f_status, *s_f_again;
+lv_obj_t *s_f_stats, *s_f_bar, *s_f_fill, *s_f_from, *s_f_to, *s_f_status, *s_f_again, *s_f_details;
+lv_obj_t *s_d_track, *s_d_follow;
 lv_obj_t *s_f_val[6], *s_f_unit[6];
 lv_obj_t *s_search, *s_search_text, *s_search_hint;
 lv_obj_t *s_f_more, *s_f_stop_text;
@@ -441,7 +444,8 @@ void fill_grid(const Aircraft& ac, lv_obj_t* val[6], lv_obj_t* unit[6]) {
 }
 
 void refresh_detail() {
-  const Aircraft* ac = s_store->find(s_focus);
+  // A flight being followed may be far outside the radar: it is not in the store.
+  const Aircraft* ac = s_follow_detail ? &s_follow.aircraft() : s_store->find(s_focus);
   if (!ac) return;
   const LookupInfo* info = lookup_for(ac->hex);
   const bool ready = info && info->state == LookupInfo::kReady;
@@ -526,6 +530,7 @@ void refresh_follow() {
   set_hidden(s_f_live, !have);
   set_hidden(s_f_message, have);
   set_hidden(s_f_again, have || state == State::Searching);
+  set_hidden(s_f_details, !have);
   set_hidden(s_f_pill, !have);
   set_text(s_f_call, have ? ac.label() : s_follow.query());
   if (!have) {
@@ -707,7 +712,11 @@ void step_range(int direction) {
 
 void on_minus(lv_event_t*) { step_range(-1); }
 void on_plus(lv_event_t*) { step_range(1); }
-void on_back(lv_event_t*) { app_ui_show_list(); }
+void on_back(lv_event_t*) {
+  // From the details of a flight being followed, back to it: it never stopped.
+  if (s_follow_detail) app_ui_show_follow_page();
+  else app_ui_show_list();
+}
 void on_track(lv_event_t*) { app_ui_track(s_focus); }
 void on_follow(lv_event_t*) { app_ui_follow_aircraft(s_focus); }
 void on_stop(lv_event_t*) { app_ui_select(s_focus); }
@@ -722,6 +731,7 @@ void on_auto_range(lv_event_t* e) {
 }
 void on_find(lv_event_t*) { app_ui_open_search(); }
 void on_follow_stop(lv_event_t*) { app_ui_stop_following(); }
+void on_follow_details(lv_event_t*) { app_ui_follow_details(); }
 void on_follow_again(lv_event_t*) {
   app_ui_stop_following();
   app_ui_open_search();
@@ -777,15 +787,19 @@ void on_radar_tap(uint32_t hex) {
 
 void show_page(Mode mode) {
   s_mode = mode;
+  if (mode != Mode::Follow) s_follow_detail = false;
   auto show = [](lv_obj_t* page, bool on) {
     if (on) lv_obj_clear_flag(page, LV_OBJ_FLAG_HIDDEN);
     else lv_obj_add_flag(page, LV_OBJ_FLAG_HIDDEN);
   };
   show(s_list_page, mode == Mode::List);
   if (s_link) lv_obj_add_flag(s_link, LV_OBJ_FLAG_HIDDEN);
-  show(s_detail_page, mode == Mode::Detail);
+  show(s_detail_page, mode == Mode::Detail || s_follow_detail);
+  // Already followed: there is nothing to start from its details.
+  show(s_d_track, !s_follow_detail);
+  show(s_d_follow, !s_follow_detail);
   show(s_track_page, mode == Mode::Tracking);
-  show(s_follow_page, mode == Mode::Follow);
+  show(s_follow_page, mode == Mode::Follow && !s_follow_detail);
   s_last_panel_ms = 0;
   s_last_radar_ms = 0;
   s_seen_generation = 0xFFFFFFFF;
@@ -1002,8 +1016,8 @@ void build(lv_obj_t* screen) {
   build_grid(s_detail_page, 376, s_d_val, s_d_unit);
   // Track keeps the radar on home and shows this aircraft alone; Follow moves
   // the map with it, as far as it goes.
-  button(s_detail_page, 24, 504, 180, 56, "Track", theme::kAccent, on_track);
-  button(s_detail_page, 24 + 180 + 16, 504, 180, 56, "Follow", theme::kControl, on_follow);
+  s_d_track = button(s_detail_page, 24, 504, 180, 56, "Track", theme::kAccent, on_track);
+  s_d_follow = button(s_detail_page, 24 + 180 + 16, 504, 180, 56, "Follow", theme::kControl, on_follow);
 
   // ---- tracking
   s_track_page = plain(screen, kPanelX + 1, 0, kPanelW - 1, 600);
@@ -1087,6 +1101,8 @@ void build(lv_obj_t* screen) {
   lv_obj_t* stop = button(s_follow_page, 24, 464, 240, 56, "Stop following", theme::kControl, on_follow_stop);
   s_f_stop_text = lv_obj_get_child(stop, 0);
   s_f_again = button(s_follow_page, 24 + 240 + 16, 464, 120, 56, "Again", theme::kAccent, on_follow_again, 20);
+  // In the same place: one is for a flight that was found, the other for one that was not.
+  s_f_details = button(s_follow_page, 24 + 240 + 16, 464, 120, 56, "Details", theme::kControl, on_follow_details, 20);
 
   // ---- over everything
   s_clock = text_right(screen, 1024 - 24, 34, 24, theme::kMuted, 90);
@@ -1224,7 +1240,15 @@ void app_ui_tick(uint32_t now_ms) {
     }
     if (s_mode == Mode::List) rebuild_rows();
     else if (s_mode == Mode::Detail) refresh_detail();
-    else if (s_mode == Mode::Follow) { route_to_follow(); refresh_follow(); }
+    else if (s_mode == Mode::Follow) {
+      route_to_follow();
+      if (s_follow_detail && !s_follow.has_aircraft()) {
+        s_follow_detail = false;
+        show_page(Mode::Follow);
+      }
+      if (s_follow_detail) refresh_detail();
+      else refresh_follow();
+    }
     else refresh_tracking();
     refresh_chrome();
   }
@@ -1292,6 +1316,7 @@ void app_ui_follow(const char* query) {
   s_store->set_focus(0);
   s_follow.set_home(s_store->home());
   s_follow.start(clean);
+  s_follow_detail = false;
   s_map_range = 500;
   show_page(Mode::Follow);
   if (s_host && s_host->follow_start) s_host->follow_start(clean, 0);
@@ -1310,6 +1335,7 @@ void app_ui_follow_aircraft(uint32_t hex) {
   s_focus = 0;
   s_store->set_focus(0);
   // Close in to begin with: it is somewhere on the radar.
+  s_follow_detail = false;
   s_map_range = 100;
   show_page(Mode::Follow);
   route_to_follow();
@@ -1374,6 +1400,29 @@ void drop_photo() {
   photo_free(&s_photo.image);
   s_photo.hex = 0;
   s_photo.state = PhotoState::None;
+}
+
+// The details of the flight being followed, which goes on being followed:
+// the back button returns to it.
+void app_ui_follow_details() {
+  if (s_mode != Mode::Follow || !s_follow.has_aircraft()) return;
+  const uint32_t hex = s_follow.hex();
+  if (s_photo.hex != hex) {
+    drop_photo();
+    if (s_settings->photos_on && s_host && s_host->request_photo) {
+      s_photo.hex = hex;
+      s_photo.state = PhotoState::Loading;
+      s_host->request_photo(hex);
+    }
+  }
+  s_follow_detail = true;
+  show_page(Mode::Follow);
+}
+
+void app_ui_show_follow_page() {
+  if (s_mode != Mode::Follow) return;
+  s_follow_detail = false;
+  show_page(Mode::Follow);
 }
 
 // planespotters.net lets a thumbnail be shown when it carries the

@@ -25,6 +25,14 @@ struct BasemapLayer {
   uint32_t run_count;
 };
 
+// One closed ring of the land's edge: a chain of the coast's runs, each
+// starting on the last point of the one before, the last ending where the
+// first began. Holes (an inland sea) are rings too.
+struct BasemapRing {
+  uint32_t first_run;
+  uint16_t run_count;
+};
+
 struct BasemapAirport {
   int16_t lon, lat;
   char iata[4];
@@ -40,6 +48,9 @@ struct BasemapBase {
 
 extern const BasemapLayer basemap_coast;
 extern const BasemapLayer basemap_borders;
+// The coast's runs again, grouped into the rings they close.
+extern const BasemapRing basemap_land_rings[];
+extern const uint16_t basemap_land_ring_count;
 extern const BasemapAirport basemap_airports[];
 extern const uint16_t basemap_airport_count;
 extern const BasemapBase basemap_bases[];

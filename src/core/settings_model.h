@@ -54,6 +54,7 @@ struct Settings {
   bool show_sweep = false;
   bool show_coast = true;
   bool show_borders = true;
+  bool map_fill = false;       // the land and the sea in colour, with the coast shown
   bool show_airports = true;
   bool show_bases = false;     // military airfields
   bool show_labels = true;

@@ -46,6 +46,10 @@ struct AppHost {
 // The size of the photograph box on the detail screen.
 // Opens the link back to the photograph that is showing, as a QR code to scan.
 void app_ui_open_photo_link();
+// Opens the details of the flight being followed, over its page.
+void app_ui_follow_details();
+// And back to the Follow page from them.
+void app_ui_show_follow_page();
 
 static constexpr int kPhotoBoxW = 376;
 static constexpr int kPhotoBoxH = 196;

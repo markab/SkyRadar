@@ -552,6 +552,18 @@ int shots(const char* dir) {
   s_settings.range_nm = 250;
   app_ui_settings_changed();
   shot(dir, "main_250nm");
+  // The same with the land and the sea in colour, close in and far out.
+  // (The moving map, which goes much wider, is in follow_details_colour.)
+  s_settings.map_fill = true;
+  for (uint16_t nm : {10, 50, 250}) {
+    char name[32];
+    snprintf(name, sizeof name, "main_colour_%u", nm);
+    s_settings.range_nm = nm;
+    app_ui_settings_changed();
+    settle(3);
+    shot(dir, name);
+  }
+  s_settings.map_fill = false;
   s_settings.show_bases = true;
   s_settings.range_nm = 100;
   app_ui_settings_changed();
@@ -606,6 +618,18 @@ int shots(const char* dir) {
   }
   settle(5);
   shot(dir, "follow");
+  // Its details, opened from the Follow page, and back again.
+  app_ui_follow_details();
+  settle(5);
+  shot(dir, "follow_details");
+  s_settings.map_fill = true;
+  app_ui_settings_changed();
+  settle(3);
+  shot(dir, "follow_details_colour");
+  s_settings.map_fill = false;
+  app_ui_settings_changed();
+  app_ui_show_follow_page();
+  settle(3);
   for (int i = 0; i < 3; ++i) app_ui_step_range(1);
   settle(5);
   shot(dir, "follow_wide");

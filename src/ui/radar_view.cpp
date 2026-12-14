@@ -5,6 +5,9 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <utility>
+#include <vector>
+
 #include "core/basemap.h"
 #include "core/format.h"
 #include "core/symbols.h"
@@ -127,6 +130,17 @@ void draw_layer(const BasemapLayer& layer, const geo::Projection& proj, double r
                   pt.lon / static_cast<double>(kBasemapScale)}, &x, &y);
       // Points that land on top of the last one drawn add nothing.
       if (have && i + 1 != run.count && fabs(x - px) < 1.5 && fabs(y - py) < 1.5) continue;
+      // The land's rings are closed along the date line and at the pole: edges
+      // of the data, not of anything.
+      if (have && i > 0) {
+        const BasemapPoint& before = layer.points[run.first + i - 1];
+        const bool seam = abs(pt.lon) >= 180 * kBasemapScale && abs(before.lon) >= 180 * kBasemapScale;
+        const bool pole = pt.lat <= -89 * kBasemapScale && before.lat <= -89 * kBasemapScale;
+        if ((seam || pole) && stride == 1) {
+          px = x; py = y;
+          continue;
+        }
+      }
       // Far round the world the projection tears: no line across the picture.
       if (have && (fabs(x - px) > kScopeSize / 2 || fabs(y - py) > kScopeSize / 2)) {
         px = x; py = y;
@@ -142,6 +156,98 @@ void draw_layer(const BasemapLayer& layer, const geo::Projection& proj, double r
       px = x; py = y; have = true;
     }
   }
+}
+
+// Shades the land. Each ring of the coast is walked once and the places where
+// it crosses a row of pixels are marked in a one-bit mask; sweeping each row
+// then switches between sea and land at every mark. Nothing is sorted or
+// kept, and a ring that runs far off the picture costs two points for each
+// run out of sight, since a straight line stands in for it.
+void fill_land(const geo::Projection& proj, double reach_nm, uint32_t rgb) {
+  static constexpr int kSize = kScopeSize;
+  static constexpr int kRowBytes = (kSize + 7) / 8;
+  uint8_t* mask = static_cast<uint8_t*>(calloc(kSize, kRowBytes));
+  if (mask == nullptr) return;
+
+  const geo::LatLon home = proj.home;
+  // Wider than the lines' box: a run left out here must be clear of the picture.
+  const double dlat = reach_nm * 1.3 / 60.0;
+  double coslat = cos(home.lat * geo::kDegToRad);
+  if (coslat < 0.05) coslat = 0.05;
+  const double dlon = dlat / coslat;
+  const int lo_lat = static_cast<int>(floor((home.lat - dlat) * kBasemapScale));
+  const int hi_lat = static_cast<int>(ceil((home.lat + dlat) * kBasemapScale));
+  const int lo_lon = static_cast<int>(floor((home.lon - dlon) * kBasemapScale));
+  const int hi_lon = static_cast<int>(ceil((home.lon + dlon) * kBasemapScale));
+  const bool any_lon = dlon >= 170 || fabs(home.lat) + dlat >= 88;
+  const int turn = 360 * kBasemapScale;
+  // The same thinning as the lines, so the shade stops where they are drawn.
+  const uint16_t stride = reach_nm >= 3500 ? 6 : reach_nm >= 1800 ? 4 : reach_nm >= 900 ? 2 : 1;
+  // Near the far side of the world the projection tears, and a ring that goes
+  // there cannot be trusted. It is far out of sight at any range on offer.
+  const double too_far_px = 9800.0 * proj.px_per_nm;
+
+  struct Xy { float x, y; };
+  static std::vector<Xy> ring_xy;
+  const BasemapLayer& layer = basemap_coast;
+
+  for (uint16_t g = 0; g < basemap_land_ring_count; ++g) {
+    const BasemapRing& ring = basemap_land_rings[g];
+    ring_xy.clear();
+    bool seen = false, torn = false;
+    for (uint16_t k = 0; k < ring.run_count; ++k) {
+      const BasemapRun& run = layer.runs[ring.first_run + k];
+      bool inside = !(run.max_lat < lo_lat || run.min_lat > hi_lat);
+      if (inside && !any_lon) {
+        inside = false;
+        for (int t = -1; t <= 1 && !inside; ++t)
+          inside = run.max_lon + t * turn >= lo_lon && run.min_lon + t * turn <= hi_lon;
+      }
+      seen = seen || inside;
+      for (uint16_t i = 0; i < run.count; ++i) {
+        const bool end = i == 0 || i + 1 == run.count;
+        if (!end && !inside) continue;
+        if (!end && stride > 1 && run.count > 8 && (i % stride) != 0) continue;
+        const BasemapPoint& pt = layer.points[run.first + i];
+        double x, y;
+        proj.to_xy({pt.lat / static_cast<double>(kBasemapScale),
+                    pt.lon / static_cast<double>(kBasemapScale)}, &x, &y);
+        if (hypot(x - proj.cx, y - proj.cy) > too_far_px) torn = true;
+        ring_xy.push_back({static_cast<float>(x), static_cast<float>(y)});
+      }
+    }
+    if (!seen || torn || ring_xy.size() < 3) continue;
+
+    for (size_t i = 0; i + 1 < ring_xy.size(); ++i) {
+      Xy a = ring_xy[i], b = ring_xy[i + 1];
+      if (a.y == b.y) continue;
+      if (a.y > b.y) std::swap(a, b);
+      // Rows whose centre lies between the two ends: the top one counts, the bottom does not.
+      int y0 = static_cast<int>(ceilf(a.y - 0.5f));
+      int y1 = static_cast<int>(ceilf(b.y - 0.5f)) - 1;
+      if (y0 < 0) y0 = 0;
+      if (y1 > kSize - 1) y1 = kSize - 1;
+      const float slope = (b.x - a.x) / (b.y - a.y);
+      for (int y = y0; y <= y1; ++y) {
+        const float x = a.x + (y + 0.5f - a.y) * slope;
+        if (x > kSize - 0.5f) continue;
+        const int col = x <= 0.5f ? 0 : static_cast<int>(ceilf(x - 0.5f));
+        mask[y * kRowBytes + (col >> 3)] ^= static_cast<uint8_t>(1u << (col & 7));
+      }
+    }
+  }
+
+  const lv_color_t land = theme::colour(rgb);
+  for (int y = 0; y < kSize; ++y) {
+    const uint8_t* row = mask + y * kRowBytes;
+    lv_color_t* out = s_canvas_buf + y * kSize;
+    bool on = false;
+    for (int x = 0; x < kSize; ++x) {
+      if (row[x >> 3] & (1u << (x & 7))) on = !on;
+      if (on) out[x] = land;
+    }
+  }
+  free(mask);
 }
 
 void draw_airports(const geo::Projection& proj, uint16_t range_nm) {
@@ -217,10 +323,11 @@ void draw_background() {
   const uint16_t range = s_state.range_nm;
   const geo::Projection proj = projection(range);
 
-  lv_canvas_fill_bg(s_canvas, theme::colour(theme::kBg), LV_OPA_COVER);
-
   // The map first, so the rings read over it. It runs on into the corners.
   const double reach = range * 1.9;
+  const bool shaded = st.show_coast && st.map_fill;
+  lv_canvas_fill_bg(s_canvas, theme::colour(shaded ? theme::kSea : theme::kBg), LV_OPA_COVER);
+  if (shaded) fill_land(proj, reach, theme::kLand);
   if (st.show_borders) draw_layer(basemap_borders, proj, reach, theme::kBorder);
   if (st.show_coast) draw_layer(basemap_coast, proj, reach, theme::kCoast);
   if (st.show_airports) draw_airports(proj, range);
@@ -237,6 +344,7 @@ void draw_background() {
     lv_draw_rect_dsc_t back;
     lv_draw_rect_dsc_init(&back);
     back.bg_color = theme::colour(theme::kBg);
+    back.bg_opa = shaded ? LV_OPA_50 : LV_OPA_COVER;
     lv_canvas_draw_rect(s_canvas, kScopeCx - 9, kScopeCy - kScopeRadius + 6, 18, 18, &back);
     canvas_text(kScopeCx - 30, kScopeCy - kScopeRadius + 6, "N", theme::kMuted, 14, LV_TEXT_ALIGN_CENTER, 60);
     lv_obj_invalidate(s_canvas);
@@ -277,6 +385,7 @@ void draw_background() {
       lv_draw_rect_dsc_t back;
       lv_draw_rect_dsc_init(&back);
       back.bg_color = theme::colour(theme::kBg);
+    back.bg_opa = shaded ? LV_OPA_50 : LV_OPA_COVER;
       lv_point_t size;
       lv_txt_get_size(&size, text, theme::font(14), 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
       lv_canvas_draw_rect(s_canvas, x - 3, y, size.x + 6, size.y, &back);
@@ -292,6 +401,7 @@ void draw_background() {
     lv_draw_rect_dsc_t back;
     lv_draw_rect_dsc_init(&back);
     back.bg_color = theme::colour(theme::kBg);
+    back.bg_opa = shaded ? LV_OPA_50 : LV_OPA_COVER;
     lv_canvas_draw_rect(s_canvas, kScopeCx + l.dx - 9, kScopeCy + l.dy, 18, 18, &back);
     canvas_text(kScopeCx + l.dx - 30, kScopeCy + l.dy, l.t, theme::kText, 14, LV_TEXT_ALIGN_CENTER, 60);
   }
@@ -976,7 +1086,7 @@ void radar_view_update(const RadarState& state) {
   s_map = map;
   const geo::LatLon home = s_centre;
   const uint8_t layers = (st.show_rings ? 1 : 0) | (st.show_coast ? 2 : 0) | (st.show_borders ? 4 : 0) |
-                         (st.show_airports ? 8 : 0) | (st.show_bases ? 16 : 0);
+                         (st.show_airports ? 8 : 0) | (st.show_bases ? 16 : 0) | (st.map_fill ? 32 : 0);
   const BackgroundKey key{state.range_nm, home.lat, home.lon, layers, static_cast<uint8_t>(st.units), map};
   bool changed = false;
   if (!(key == s_drawn)) {

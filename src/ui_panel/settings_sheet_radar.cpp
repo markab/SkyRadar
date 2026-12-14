@@ -48,7 +48,7 @@ lv_obj_t* s_alt_max = nullptr;
 lv_obj_t* s_max_ac = nullptr;
 lv_obj_t* s_max_ac_value = nullptr;
 lv_obj_t* s_show_rings = nullptr;
-lv_obj_t* s_show_coast = nullptr;
+lv_obj_t* s_map = nullptr;
 lv_obj_t* s_show_airports = nullptr;
 lv_obj_t* s_show_bases = nullptr;
 lv_obj_t* s_show_labels = nullptr;
@@ -93,7 +93,7 @@ struct Flag {
   bool Settings::* field;
 };
 const Flag FLAGS[] = {
-    {&s_show_rings, &Settings::show_rings},     {&s_show_coast, &Settings::show_coast},
+    {&s_show_rings, &Settings::show_rings},
     {&s_show_airports, &Settings::show_airports}, {&s_show_bases, &Settings::show_bases},
     {&s_symbols, &Settings::symbols_by_type},
     {&s_show_labels, &Settings::show_labels},   {&s_show_ground, &Settings::show_ground},
@@ -175,6 +175,8 @@ void refresh() {
   snprintf(value, sizeof(value), "%u nm", static_cast<unsigned>(kRangeSteps[range]));
   lv_label_set_text(s_range_value, value);
   lv_btnmatrix_set_btn_ctrl(s_units, static_cast<uint16_t>(s_cfg.units), LV_BTNMATRIX_CTRL_CHECKED);
+  lv_btnmatrix_set_btn_ctrl(s_map, !s_cfg.show_coast ? 0 : s_cfg.map_fill ? 2 : 1,
+                            LV_BTNMATRIX_CTRL_CHECKED);
   lv_btnmatrix_set_btn_ctrl(s_trails, static_cast<uint16_t>(s_cfg.trails),
                             LV_BTNMATRIX_CTRL_CHECKED);
   lv_btnmatrix_set_btn_ctrl(s_label_line, static_cast<uint16_t>(s_cfg.label_line),
@@ -262,8 +264,6 @@ void refresh() {
 void on_flag(lv_event_t* event) {
   const auto* flag = static_cast<const Flag*>(lv_event_get_user_data(event));
   s_cfg.*flag->field = lv_obj_has_state(*flag->toggle, LV_STATE_CHECKED);
-  // One switch for the whole outline.
-  s_cfg.show_borders = s_cfg.show_coast;
   save();
   refresh();
 }
@@ -298,6 +298,19 @@ void on_poll(lv_event_t* event) {
     save();
   }
   refresh();
+}
+
+// The map under the aircraft: none, the coast and borders as lines, or those
+// lines with the land and the sea in colour.
+void on_map(lv_event_t* /*event*/) {
+  const uint16_t picked = lv_btnmatrix_get_selected_btn(s_map);
+  if (picked > 2) {
+    return;
+  }
+  s_cfg.show_coast = picked != 0;
+  s_cfg.show_borders = s_cfg.show_coast;
+  s_cfg.map_fill = picked == 2;
+  save();
 }
 
 void on_units(lv_event_t* /*event*/) {
@@ -615,7 +628,9 @@ void radar_build_page(lv_obj_t* tile) {
   lv_obj_set_style_pad_row(right, 9, LV_PART_MAIN);
   caption(right, "SHOW");
   flag_row(right, "Range rings", &s_show_rings);
-  flag_row(right, "Coast and borders", &s_show_coast);
+  static const char* MAPS[] = {"Off", "Lines", "Colour", ""};
+  s_map = choice_row(right, "Map", MAPS, 230, on_map);
+  lv_obj_set_height(s_map, 40);
   flag_row(right, "Labels", &s_show_labels);
   flag_row(right, "Symbols by type", &s_symbols);
   flag_row(right, "On the ground", &s_show_ground);

@@ -57,6 +57,7 @@ void on_settings(const Settings& from) {
   st.show_rings = from.show_rings;
   st.show_coast = from.show_coast;
   st.show_borders = from.show_borders;
+  st.map_fill = from.map_fill;
   st.show_airports = from.show_airports;
   st.show_bases = from.show_bases;
   st.show_labels = from.show_labels;

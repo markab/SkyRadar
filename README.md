@@ -112,7 +112,8 @@ it widen and narrow to keep the aircraft in view.
 
 Follow puts the aircraft at the centre of a moving map and goes with it, wherever it
 goes, with its route drawn as a great circle, the distance left and a rough arrival time.
-The map zooms from 25 to 2,500 nm.
+The map zooms from 25 to 2,500 nm. **Details** opens the aircraft's photograph and details
+without stopping; the back arrow returns to the map's own page.
 
 **Find a flight**, at the top of the list, starts the same thing for an aircraft that is
 nowhere near you. Type a callsign (BAW117), a flight number (BA117) or a registration
@@ -249,7 +250,8 @@ an update, unless alerts are allowed then (see [Alerts](#alerts)).
 | **Labels show** | The second line of each label: flight level or aircraft type. |
 | **Altitude** | Show only aircraft between two altitudes. |
 | **Most aircraft** | A ceiling on how many are drawn and listed, nearest first, up to 500. When it is leaving some out, the list header says so ("nearest 200 shown"). |
-| **Show** | Range rings, coast and borders, labels, aircraft on the ground, and airports. |
+| **Show** | Range rings, labels, aircraft on the ground, and airports. |
+| **Map** | Off, **Lines** (the coast and country borders) or **Colour** (the same, with the land and the sea faintly shaded). |
 | **Symbols by type** | Draw each aircraft as an outline of its kind in place of an arrowhead. |
 | **Military airfields** | Mark military airfields on the radar. |
 | **Military only** | Hide everything else. |
