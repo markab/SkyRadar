@@ -14,6 +14,7 @@
 #include "core/follow.h"
 #include "core/lookup.h"
 #include "core/photo.h"
+#include "core/rain.h"
 
 struct PollStatus {
   bool ever_ok = false;
@@ -48,6 +49,11 @@ void poller_request_lookup(uint32_t hex, const char* flight);
 
 // Fetch and decode the photograph of an aircraft, to fit a box of this size.
 // One at a time, like lookups.
+// Rain radar for these tiles. Answered through poller_take_rain(), and only
+// when what was fetched is newer than what was last handed over. Ignored
+// while the poller is paused.
+void poller_request_rain(const RainPlan& plan);
+bool poller_take_rain(RainMap* out);
 void poller_request_photo(uint32_t hex, int box_w, int box_h);
 
 // The photograph, once: the caller owns the pixels. An image with no pixels

@@ -236,8 +236,60 @@ void follow_step() {
   app_ui_follow_report(report);
 }
 
+// Rain, as the panel fetches it: the index, then each tile. Invented traffic
+// gets invented rain, the same every time, so the pictures do not change.
+uint32_t s_rain_time = 0;
+RainPlan s_rain_plan;
+void host_rain(const RainPlan& plan) {
+  RainMap map;
+  if (s_live) {
+    std::string body;
+    long status = 0;
+    if (!http_get(kRainIndexUrl, &body, &status) || status != 200) return;
+    const RainFrame frame = rain_parse_index(body.data(), body.size());
+    if (!frame.found || (frame.time == s_rain_time && plan == s_rain_plan)) return;
+    if (!rain_map_begin(&map, plan)) return;
+    int read = 0;
+    for (int iy = 0; iy < plan.ny; ++iy) {
+      for (int ix = 0; ix < plan.nx; ++ix) {
+        char url[200];
+        rain_tile_url(frame, plan, ix, iy, url, sizeof url);
+        if (http_get(url, &body, &status) && status == 200 &&
+            rain_map_add(&map, ix, iy, reinterpret_cast<const uint8_t*>(body.data()), body.size()))
+          ++read;
+      }
+    }
+    map.time = frame.time;
+    const time_t now = time(nullptr);
+    map.age_s = now > static_cast<time_t>(frame.time) ? static_cast<uint32_t>(now - frame.time) : 0;
+    s_rain_time = frame.time;
+    s_rain_plan = plan;
+    printf("[sim] rain: zoom %d, %d of %d tiles, %u s old\n", plan.zoom, read, plan.nx * plan.ny, map.age_s);
+  } else {
+    if (s_rain_time != 0 && plan == s_rain_plan) return;
+    if (!rain_map_begin(&map, plan)) return;
+    // A front west of the sample home with showers behind it, from a few waves.
+    const int w = plan.nx * kRainTile, h = plan.ny * kRainTile;
+    const double scale = static_cast<double>(1 << plan.zoom) * kRainTile;
+    for (int y = 0; y < h; ++y) {
+      for (int x = 0; x < w; ++x) {
+        const double gx = (plan.x0 * kRainTile + x) / scale * 4096, gy = (plan.y0 * kRainTile + y) / scale * 4096;
+        const double front = exp(-pow(((gx - 2032) * 0.8 + (gy - 1361) * 0.6) / 3.5, 2)) * 1.5;
+        const double lumps = sin(gx * 0.9) * cos(gy * 1.1) * 0.5 + sin(gx * 2.3 + gy * 1.7) * 0.3 + sin(gx * 5.1 - gy * 4.3) * 0.2;
+        const double v = front + lumps * 0.8 - 0.75;
+        map.levels[y * w + x] = v < 0 ? 0 : v < 0.25 ? 1 : v < 0.5 ? 2 : v < 0.8 ? 3 : 4;
+      }
+    }
+    map.age_s = 6 * 60;
+    s_rain_time = 1;
+    s_rain_plan = plan;
+  }
+  app_ui_set_rain(&map);
+}
+
 const AppHost kHost = {host_lookup,   host_settings_changed, host_open_settings, host_play_cue,
-                       host_wake,     host_photo,            host_follow_start,  host_follow_stop};
+                       host_wake,     host_photo,            host_follow_start,  host_follow_stop,
+                       host_rain};
 
 // ------------------------------------------------------- the settings sheet ---
 // The sheet is the panel's own. Here its device half is invented: a WiFi
@@ -563,6 +615,23 @@ int shots(const char* dir) {
     settle(3);
     shot(dir, name);
   }
+  // Rain over it, and over the plain map.
+  s_settings.show_rain = true;
+  for (uint16_t nm : {10, 50, 250}) {
+    char name[32];
+    snprintf(name, sizeof name, "main_rain_%u", nm);
+    s_settings.range_nm = nm;
+    app_ui_settings_changed();
+    s_clock_ms += 300;
+    settle(5);
+    shot(dir, name);
+  }
+  s_settings.map_fill = false;
+  s_clock_ms += 300;
+  app_ui_settings_changed();
+  settle(5);
+  shot(dir, "main_rain_lines");
+  s_settings.show_rain = false;
   s_settings.map_fill = false;
   s_settings.show_bases = true;
   s_settings.range_nm = 100;
@@ -742,6 +811,9 @@ int main(int argc, char** argv) {
       s_settings.feed = FeedChoice::Local;
     }
     else if (!strcmp(argv[i], "--types")) s_settings.label_line = LabelLine::Type;
+    else if (!strcmp(argv[i], "--rain")) s_settings.show_rain = true;
+    else if (!strcmp(argv[i], "--colour")) s_settings.map_fill = true;
+    else if (!strcmp(argv[i], "--range") && i + 1 < argc) s_settings.range_nm = static_cast<uint16_t>(atoi(argv[++i]));
     else if (!strcmp(argv[i], "--symbols")) s_settings.symbols_by_type = true;
     else if (!strcmp(argv[i], "--live") && i + 1 < argc) {
       s_live = true;

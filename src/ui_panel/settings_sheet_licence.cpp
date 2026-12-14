@@ -27,7 +27,7 @@ const char* const kTerms =
 
 const char* const kOthers =
     "Aircraft positions: adsb.fi and adsb.lol. Operators and routes: adsbdb. Photographs: planespotters.net, "
-    "each \xC2\xA9 its photographer. Map: Natural Earth. Airfields: OurAirports. Typeface: Montserrat (SIL Open "
+    "each \xC2\xA9 its photographer. Rain: RainViewer. Map: Natural Earth. Airfields: OurAirports. Typeface: Montserrat (SIL Open "
     "Font Licence). Built with LVGL, ArduinoJson and stb (MIT).";
 
 }  // namespace

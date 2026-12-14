@@ -251,6 +251,7 @@ an update, unless alerts are allowed then (see [Alerts](#alerts)).
 | **Altitude** | Show only aircraft between two altitudes. |
 | **Most aircraft** | A ceiling on how many are drawn and listed, nearest first, up to 500. When it is leaving some out, the list header says so ("nearest 200 shown"). |
 | **Map** | Off, **Lines** (the coast and country borders) or **Colour** (the same, with the land and the sea faintly shaded). |
+| **Rain** | Rain radar from [RainViewer](https://www.rainviewer.com/) laid over the map, light to heavy as dim blue to lilac. It is read every ten minutes; the line under the feed says how old it is. Radar reaches land and coasts, not mid-ocean, and is coarse closer in than about 25 nm. Off until switched on. |
 | **Show** | Range rings, labels, aircraft on the ground, and airports. |
 | **Symbols by type** | Draw each aircraft as an outline of its kind in place of an arrowhead. |
 | **Military airfields** | Mark military airfields on the radar. |
@@ -422,6 +423,7 @@ The same family's 10.1″ board runs the same platform code in
 | Aircraft positions | [adsb.fi](https://adsb.fi/), [adsb.lol](https://adsb.lol/), or your own receiver | Community feeds, free for personal, non-commercial use. Read no faster than once a second. |
 | Operator, type and route | [adsbdb](https://www.adsbdb.com/) | Asked only about an aircraft you open, or a flight you search for. Routes come from a table of callsigns and are sometimes out of date. |
 | Photographs | [planespotters.net](https://www.planespotters.net/) | Asked only about an aircraft you open. |
+| Rain radar | [RainViewer](https://www.rainviewer.com/) | Asked only with **Rain** on, for the map tiles under the radar. Free for personal use, with its name shown beside the data. |
 | Coastline and borders | [Natural Earth](https://www.naturalearthdata.com/) 1:50m | Public domain, built into the firmware. |
 | Airports and military airfields | [OurAirports](https://ourairports.com/data/) | Public domain, built into the firmware. Military airfields are picked out by name, so the odd one is missed; they are off until switched on under Settings, Radar. |
 
@@ -443,6 +445,8 @@ these feeds without contacting the providers first.
   request, because that is how a feed is asked for the aircraft near you. With **Local**
   chosen it goes nowhere while your receiver answers. An aircraft's identity goes to
   adsbdb and planespotters.net when you open it, unless Routes and Photographs are off.
+  With **Rain** on, RainViewer is asked for the map tiles under the radar, which tells it
+  roughly where the radar is centred (a square tens of miles across at the closest).
 - **What else it contacts:** a public time server for the clock, and GitHub Pages only
   when checking for or installing an update.
 - **Secure connections are checked** against a built-in set of public certificate

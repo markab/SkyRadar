@@ -15,6 +15,7 @@
 #include "core/follow.h"
 #include "core/lookup.h"
 #include "core/photo.h"
+#include "core/rain.h"
 #include "core/settings_model.h"
 
 
@@ -41,7 +42,13 @@ struct AppHost {
   // already known: there is nothing to search for, only to keep asking after.
   void (*follow_start)(const char* query, uint32_t hex);
   void (*follow_stop)();
+  // Fetch the rain radar for these tiles, if it has changed since it was last
+  // fetched. Answer with app_ui_set_rain(); no answer means no change.
+  void (*request_rain)(const RainPlan& plan);
 };
+
+// Hands over rain that was fetched. The map's memory becomes the UI's.
+void app_ui_set_rain(RainMap* map);
 
 // The size of the photograph box on the detail screen.
 // Opens the link back to the photograph that is showing, as a QR code to scan.

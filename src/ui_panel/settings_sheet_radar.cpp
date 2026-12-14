@@ -49,6 +49,7 @@ lv_obj_t* s_max_ac = nullptr;
 lv_obj_t* s_max_ac_value = nullptr;
 lv_obj_t* s_show_rings = nullptr;
 lv_obj_t* s_map = nullptr;
+lv_obj_t* s_show_rain = nullptr;
 lv_obj_t* s_show_airports = nullptr;
 lv_obj_t* s_show_bases = nullptr;
 lv_obj_t* s_show_labels = nullptr;
@@ -93,7 +94,7 @@ struct Flag {
   bool Settings::* field;
 };
 const Flag FLAGS[] = {
-    {&s_show_rings, &Settings::show_rings},
+    {&s_show_rings, &Settings::show_rings},     {&s_show_rain, &Settings::show_rain},
     {&s_show_airports, &Settings::show_airports}, {&s_show_bases, &Settings::show_bases},
     {&s_symbols, &Settings::symbols_by_type},
     {&s_show_labels, &Settings::show_labels},   {&s_show_ground, &Settings::show_ground},
@@ -600,7 +601,7 @@ void radar_build_page(lv_obj_t* tile) {
   lv_obj_t* body = page_body(tile);
 
   lv_obj_t* left = card(body, 560, CARD_H);
-  lv_obj_set_style_pad_row(left, 8, LV_PART_MAIN);
+  lv_obj_set_style_pad_row(left, 5, LV_PART_MAIN);
   caption(left, "SCOPE");
   s_range = side_slider(left, "Range at start", kRangeStepCount - 1, 200, &s_range_value, on_range);
   static const char* UNITS[] = {"Aviation", "Metric", "Imperial", ""};
@@ -623,6 +624,7 @@ void radar_build_page(lv_obj_t* tile) {
   s_alt_max = stepper(limits, 86, on_altitude, 2, 3);
   s_max_ac = side_slider(left, "Most aircraft", last_index(MAX_AIRCRAFT_STEPS), 200,
                          &s_max_ac_value, on_max_ac);
+  flag_row(left, "Military only", &s_mil_only);
 
   lv_obj_t* right = card(body, 360, CARD_H);
   lv_obj_set_style_pad_row(right, 9, LV_PART_MAIN);
@@ -630,6 +632,7 @@ void radar_build_page(lv_obj_t* tile) {
   static const char* MAPS[] = {"Off", "Lines", "Colour", ""};
   s_map = choice_row(right, "Map", MAPS, 230, on_map);
   lv_obj_set_height(s_map, 40);
+  flag_row(right, "Rain", &s_show_rain);
   flag_row(right, "Range rings", &s_show_rings);
   flag_row(right, "Labels", &s_show_labels);
   flag_row(right, "Symbols by type", &s_symbols);
@@ -637,7 +640,6 @@ void radar_build_page(lv_obj_t* tile) {
   flag_row(right, "Airports", &s_show_airports);
   divider(right);
   flag_row(right, "Military airfields", &s_show_bases);
-  flag_row(right, "Military only", &s_mil_only);
 }
 
 void alerts_build_page(lv_obj_t* tile) {

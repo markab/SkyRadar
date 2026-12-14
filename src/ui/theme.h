@@ -29,6 +29,10 @@ static constexpr uint32_t kCoast = 0x4A4A50;
 // The map in colour: dark enough that everything drawn over it reads as before.
 static constexpr uint32_t kLand = 0x0E1A11;
 static constexpr uint32_t kSea = 0x050E1C;
+// Rain, lightest to heaviest, and how solidly each is laid over the map. Kept
+// dim and away from the colours aircraft are drawn in.
+static constexpr uint32_t kRain[5] = {0, 0x324669, 0x465A87, 0x5F69A0, 0x8778AF};
+static constexpr uint8_t kRainOpa[5] = {0, 120, 140, 155, 170};
 static constexpr uint32_t kBorder = 0x34343A;
 static constexpr uint32_t kAirport = 0x6E6E73;
 static constexpr uint32_t kBase = 0x7A4E96;       // military airfields: the military purple, held back

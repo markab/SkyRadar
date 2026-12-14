@@ -1,3 +1,5 @@
+#include "core/rain.h"
+#include "rain_fixture.h"
 #include "core/settings_model.h"
 #include "selftest.h"
 
@@ -679,9 +681,74 @@ void test_places() {
   check(!st.places[2].set && st.place == 0 && !st.has_home, "a bad place and a bad choice are dropped");
 }
 
+void test_rain() {
+  // The tiles under a picture: close in, one or a few at the closest zoom; far
+  // out, a wider zoom, and never more than three by three.
+  const RainPlan near = rain_plan(51.28, -0.78, 13);
+  check(near.zoom == kRainMaxZoom && near.nx <= 2 && near.ny <= 2, "close in: the closest zoom, a tile or two");
+  const RainPlan wide = rain_plan(51.28, -0.78, 325);
+  check(wide.zoom < kRainMaxZoom && wide.nx <= 3 && wide.ny <= 3 && wide.nx * wide.ny > 1, "far out: no more than nine tiles");
+  const RainPlan world = rain_plan(51.28, -0.78, 3250);
+  check(world.nx <= 3 && world.ny <= 3, "the widest map still fits in nine");
+  // Home is inside the tiles planned for it, and a tile's corner is where it should be.
+  double px = 0, py = 0;
+  rain_locate(wide, 51.28, -0.78, &px, &py);
+  check(px >= 0 && py >= 0 && px < wide.nx * kRainTile && py < wide.ny * kRainTile, "home falls inside its tiles");
+  RainPlan one;
+  one.zoom = 6; one.x0 = 31; one.y0 = 21; one.nx = 1; one.ny = 1;
+  rain_locate(one, 0, 0, &px, &py);
+  check(close_to(px, (32 - 31) * 256.0, 0.01) && close_to(py, (32 - 21) * 256.0, 0.01), "the equator and Greenwich are where tiles 32 meet");
+  // Either side of the date line is one map.
+  const RainPlan pacific = rain_plan(0, 179.9, 600);
+  rain_locate(pacific, 0, -179.9, &px, &py);
+  check(px >= 0 && px < pacific.nx * kRainTile, "a plan across the date line holds both sides");
+
+  // The index: the newest frame, and nothing that is not RainViewer's own address.
+  const char index[] = "{\"version\":\"2.0\",\"generated\":1797280826,\"host\":\"https://tilecache.rainviewer.com\","
+                       "\"radar\":{\"past\":[{\"time\":1797280200,\"path\":\"/v2/radar/aaaa\"},"
+                       "{\"time\":1797280800,\"path\":\"/v2/radar/27efde328d0d\"}],\"nowcast\":[]}}";
+  const RainFrame frame = rain_parse_index(index, strlen(index));
+  check(frame.found && frame.time == 1797280800 && !strcmp(frame.path, "/v2/radar/27efde328d0d"), "the index gives the newest frame");
+  char url[200];
+  rain_tile_url(frame, one, 0, 0, url, sizeof url);
+  check(!strcmp(url, "https://tilecache.rainviewer.com/v2/radar/27efde328d0d/256/6/31/21/2/1_0.png"), "a tile's address");
+  const char elsewhere[] = "{\"host\":\"https://example.com\",\"radar\":{\"past\":[{\"time\":5,\"path\":\"/x\"}]}}";
+  check(!rain_parse_index(elsewhere, strlen(elsewhere)).found, "an index pointing somewhere else is refused");
+  const char odd[] = "{\"host\":\"https://tilecache.rainviewer.com\",\"radar\":{\"past\":[{\"time\":5,\"path\":\"/x?y=1\"}]}}";
+  check(!rain_parse_index(odd, strlen(odd)).found, "an odd path is refused");
+
+  // The colours: faint sand is nothing, sand is light, blue darkens, warm is heavy.
+  check(rain_level(0, 0, 0, 0) == 0 && rain_level(117, 112, 98, 52) == 0 && rain_level(182, 169, 126, 130) == 1 &&
+        rain_level(108, 209, 235, 255) == 2 && rain_level(0, 105, 156, 255) == 3 && rain_level(255, 129, 0, 255) == 4 &&
+        rain_level(255, 0, 255, 255) == 4, "a tile's colours become levels");
+
+  // A whole tile: unpacked, every row filter undone, and put in its place in the map.
+  RainPlan two;
+  two.zoom = 6; two.x0 = 31; two.y0 = 21; two.nx = 2; two.ny = 1;
+  RainMap map;
+  check(rain_map_begin(&map, two), "a map for two tiles");
+  check(rain_map_add(&map, 1, 0, kRainFixture, sizeof kRainFixture), "a tile is read");
+  bool right = true;
+  for (int y = 0; y < 256 && right; ++y)
+    for (int x = 0; x < 256 && right; ++x) {
+      const int want = x < 64 || y < 32 ? 0 : 1 + ((x / 48) + (y / 80)) % 4;
+      right = rain_at(map, 256 + x, y) == want && rain_at(map, x, y) == 0;
+    }
+  check(right, "every pixel of it is the level it was drawn as");
+  check(rain_at(map, -1, 0) == 0 && rain_at(map, 512, 0) == 0, "outside the map is dry");
+  unsigned char broken[sizeof kRainFixture];
+  memcpy(broken, kRainFixture, sizeof broken);
+  broken[sizeof broken / 2] ^= 0x55;
+  rain_map_add(&map, 0, 0, broken, sizeof broken);   // must not crash; what it reads does not matter
+  check(!rain_map_add(&map, 0, 0, kRainFixture, 200), "half a tile is refused");
+  check(!rain_map_add(&map, 0, 0, reinterpret_cast<const uint8_t*>("not a picture at all, just words"), 32), "words are refused");
+  rain_map_free(&map);
+}
+
 }  // namespace
 
 int selftest_run() {
+  test_rain();
   test_places();
   test_geo();
   test_parser();

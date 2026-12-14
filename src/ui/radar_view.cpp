@@ -33,12 +33,13 @@ struct BackgroundKey {
   uint8_t layers;
   uint8_t units;
   bool map;
+  uint32_t rain;
   bool operator==(const BackgroundKey& o) const {
     return range_nm == o.range_nm && lat == o.lat && lon == o.lon && layers == o.layers &&
-           units == o.units && map == o.map;
+           units == o.units && map == o.map && rain == o.rain;
   }
 };
-BackgroundKey s_drawn{0, 0, 0, 0xFF, 0, false};
+BackgroundKey s_drawn{0, 0, 0, 0xFF, 0, false, 0};
 
 // The middle of the picture: home, or, on the moving map, a point that keeps
 // up with the flight. It moves in steps, so the map is redrawn now and then
@@ -250,6 +251,52 @@ void fill_land(const geo::Projection& proj, double reach_nm, uint32_t rgb) {
   free(mask);
 }
 
+// Lays the rain over the map. The rain is a web map and the picture is not, so
+// where each pixel falls in it has to be worked out; that is done exactly at
+// the corners of a coarse grid and by straight interpolation between them,
+// which over a few pixels is the same thing.
+void draw_rain(const RainMap& rain, const geo::Projection& proj) {
+  static constexpr int kStep = 12;
+  static constexpr int kNodes = kScopeSize / kStep + 1;
+  struct Node { float x, y; };
+  // Twenty kilobytes for a moment: from the heap, not a fixed part of the scarce internal RAM.
+  Node (*nodes)[kNodes] = static_cast<Node (*)[kNodes]>(malloc(sizeof(Node) * kNodes * kNodes));
+  if (nodes == nullptr) return;
+  for (int j = 0; j < kNodes; ++j) {
+    for (int i = 0; i < kNodes; ++i) {
+      const double east = (i * kStep - proj.cx) / proj.px_per_nm;
+      const double north = (proj.cy - j * kStep) / proj.px_per_nm;
+      const geo::LatLon at = geo::destination(proj.home, atan2(east, north) / geo::kDegToRad, hypot(east, north));
+      double px, py;
+      rain_locate(rain.plan, at.lat, at.lon, &px, &py);
+      nodes[j][i] = {static_cast<float>(px), static_cast<float>(py)};
+    }
+  }
+  lv_color_t shade[kRainLevels];
+  for (uint8_t level = 1; level < kRainLevels; ++level) shade[level] = theme::colour(theme::kRain[level]);
+  const float inv = 1.0f / kStep;
+  for (int j = 0; j + 1 < kNodes; ++j) {
+    for (int i = 0; i + 1 < kNodes; ++i) {
+      const Node a = nodes[j][i], b = nodes[j][i + 1], c = nodes[j + 1][i], d = nodes[j + 1][i + 1];
+      // A cell torn by the date line: its corners are a world apart.
+      if (fabsf(a.x - b.x) > 2000 || fabsf(a.x - c.x) > 2000 || fabsf(a.x - d.x) > 2000) continue;
+      for (int v = 0; v < kStep; ++v) {
+        const float t = v * inv;
+        const float lx = a.x + (c.x - a.x) * t, ly = a.y + (c.y - a.y) * t;
+        const float rx = b.x + (d.x - b.x) * t, ry = b.y + (d.y - b.y) * t;
+        lv_color_t* out = s_canvas_buf + (j * kStep + v) * kScopeSize + i * kStep;
+        for (int u = 0; u < kStep; ++u) {
+          const float s = u * inv;
+          const uint8_t level = rain_at(rain, static_cast<int>(floorf(lx + (rx - lx) * s)),
+                                        static_cast<int>(floorf(ly + (ry - ly) * s)));
+          if (level != 0 && level < kRainLevels) out[u] = lv_color_mix(shade[level], out[u], theme::kRainOpa[level]);
+        }
+      }
+    }
+  }
+  free(nodes);
+}
+
 void draw_airports(const geo::Projection& proj, uint16_t range_nm) {
   // Small fields only when zoomed in: at 250 nm they would be confetti.
   const bool medium = range_nm <= 50;
@@ -328,6 +375,7 @@ void draw_background() {
   const bool shaded = st.show_coast && st.map_fill;
   lv_canvas_fill_bg(s_canvas, theme::colour(shaded ? theme::kSea : theme::kBg), LV_OPA_COVER);
   if (shaded) fill_land(proj, reach, theme::kLand);
+  if (s_state.rain != nullptr && s_state.rain->levels != nullptr) draw_rain(*s_state.rain, proj);
   if (st.show_borders) draw_layer(basemap_borders, proj, reach, theme::kBorder);
   if (st.show_coast) draw_layer(basemap_coast, proj, reach, theme::kCoast);
   if (st.show_airports) draw_airports(proj, range);
@@ -1087,7 +1135,8 @@ void radar_view_update(const RadarState& state) {
   const geo::LatLon home = s_centre;
   const uint8_t layers = (st.show_rings ? 1 : 0) | (st.show_coast ? 2 : 0) | (st.show_borders ? 4 : 0) |
                          (st.show_airports ? 8 : 0) | (st.show_bases ? 16 : 0) | (st.map_fill ? 32 : 0);
-  const BackgroundKey key{state.range_nm, home.lat, home.lon, layers, static_cast<uint8_t>(st.units), map};
+  const BackgroundKey key{state.range_nm, home.lat, home.lon, layers, static_cast<uint8_t>(st.units), map,
+                          state.rain != nullptr ? state.rain_serial : 0};
   bool changed = false;
   if (!(key == s_drawn)) {
     s_drawn = key;

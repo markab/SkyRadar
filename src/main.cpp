@@ -177,9 +177,13 @@ void host_follow_stop() {
   poller_follow_stop();
 }
 
+void host_request_rain(const RainPlan& plan) {
+  poller_request_rain(plan);
+}
+
 const AppHost HOST = {host_request_lookup, host_settings_changed, host_open_settings,
                       host_play_cue,       host_wake_screen,      host_request_photo,
-                      host_follow_start,   host_follow_stop};
+                      host_follow_start,   host_follow_stop,      host_request_rain};
 
 // ------------------------------------------------------ the settings sheet ---
 
@@ -540,6 +544,10 @@ void take_lookup() {
   PhotoImage photo;
   if (poller_take_photo(&hex, &photo)) {
     app_ui_set_photo(hex, photo);
+  }
+  RainMap rain;
+  if (poller_take_rain(&rain)) {
+    app_ui_set_rain(&rain);
   }
   FollowReport report;
   while (poller_take_follow(&report)) {

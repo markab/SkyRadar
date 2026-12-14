@@ -14,6 +14,7 @@
 #include "core/aircraft.h"
 #include "core/alert_engine.h"
 #include "core/follow.h"
+#include "core/rain.h"
 #include "core/settings_model.h"
 
 struct RadarState {
@@ -29,6 +30,9 @@ struct RadarState {
   // it, and nothing from the store is drawn. `range_nm` is then the distance
   // from the aircraft to the ring.
   const FlightFollow* follow = nullptr;
+  // Rain to lay over the map, or null. `rain_serial` changes when it does.
+  const RainMap* rain = nullptr;
+  uint32_t rain_serial = 0;
 };
 
 typedef void (*RadarTapHandler)(uint32_t hex);  // 0 = tapped empty scope

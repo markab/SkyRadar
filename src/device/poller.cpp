@@ -76,6 +76,14 @@ struct PhotoRequest {
   uint32_t hex = 0;
   int box_w = 0, box_h = 0;
 } s_photo_request;
+struct RainRequest {
+  bool pending = false;
+  RainPlan plan;
+} s_rain_request;
+struct RainAnswer {
+  bool ready = false;
+  RainMap map;
+} s_rain_answer;
 struct PhotoAnswer {
   bool ready = false;
   uint32_t hex = 0;
@@ -361,6 +369,51 @@ void photo_once(uint32_t hex, int box_w, int box_h, bool online) {
   xSemaphoreGive(s_lock);
 }
 
+// Rain radar: RainViewer's index says which picture is newest, then each tile
+// of the plan is fetched and read. Nothing is fetched again while the picture
+// and the plan are the ones already handed over. Any failure is "no rain".
+void rain_once(const RainPlan& plan) {
+  static uint32_t had_time = 0;
+  static RainPlan had_plan;
+  size_t length = 0;
+  if (http_get(kRainIndexUrl, &length) != HTTP_CODE_OK) return;
+  const RainFrame frame = rain_parse_index(s_body, length);
+  if (!frame.found || (frame.time == had_time && plan == had_plan)) return;
+  const uint32_t started = millis();
+  RainMap map;
+  if (!rain_map_begin(&map, plan)) return;
+  int read = 0;
+  size_t bytes = 0;
+  for (int iy = 0; iy < plan.ny; ++iy) {
+    for (int ix = 0; ix < plan.nx; ++ix) {
+      char url[200];
+      rain_tile_url(frame, plan, ix, iy, url, sizeof(url));
+      if (http_get(url, &length) == HTTP_CODE_OK &&
+          rain_map_add(&map, ix, iy, reinterpret_cast<const uint8_t*>(s_body), length)) {
+        ++read;
+        bytes += length;
+      }
+    }
+  }
+  Serial.printf("[rain] zoom %u, %d of %d tiles, %u B, %lu ms\n", plan.zoom, read, plan.nx * plan.ny,
+                static_cast<unsigned>(bytes), static_cast<unsigned long>(millis() - started));
+  if (read == 0) {
+    rain_map_free(&map);
+    return;
+  }
+  map.time = frame.time;
+  const time_t now = time(nullptr);
+  map.age_s = now > static_cast<time_t>(frame.time) ? static_cast<uint32_t>(now - frame.time) : 0;
+  had_time = frame.time;
+  had_plan = plan;
+  xSemaphoreTake(s_lock, portMAX_DELAY);
+  // One not collected yet is replaced, not leaked.
+  rain_map_free(&s_rain_answer.map);
+  s_rain_answer.map = map;
+  s_rain_answer.ready = true;
+  xSemaphoreGive(s_lock);
+}
+
 // Fetches for the search: the task's own GET, never faster than the feeds allow.
 class PacedFetcher : public Fetcher {
  public:
@@ -413,8 +466,11 @@ void poll_task(void*) {
 
     LookupRequest lookup;
     PhotoRequest photo;
+    RainRequest rain;
     bool wake = false;
     xSemaphoreTake(s_lock, portMAX_DELAY);
+    rain = s_rain_request;
+    s_rain_request.pending = false;
     lookup = s_lookup_request;
     s_lookup_request.pending = false;
     photo = s_photo_request;
@@ -450,6 +506,11 @@ void poll_task(void*) {
 
     if (photo.pending) {
       photo_once(photo.hex, photo.box_w, photo.box_h, online);
+    }
+
+    // Not with the screen dark: there is nobody to show it to.
+    if (rain.pending && online && !paused) {
+      rain_once(rain.plan);
     }
 
     if (wake) {
@@ -633,6 +694,32 @@ bool poller_take_follow(FollowReport* out) {
   }
   xSemaphoreGive(s_lock);
   return have;
+}
+
+void poller_request_rain(const RainPlan& plan) {
+  if (s_task == nullptr) {
+    return;
+  }
+  xSemaphoreTake(s_lock, portMAX_DELAY);
+  s_rain_request.pending = true;
+  s_rain_request.plan = plan;
+  xSemaphoreGive(s_lock);
+  xTaskNotifyGive(s_task);
+}
+
+bool poller_take_rain(RainMap* out) {
+  if (s_lock == nullptr) {
+    return false;
+  }
+  xSemaphoreTake(s_lock, portMAX_DELAY);
+  const bool ready = s_rain_answer.ready;
+  if (ready) {
+    *out = s_rain_answer.map;
+    s_rain_answer.map = RainMap();
+    s_rain_answer.ready = false;
+  }
+  xSemaphoreGive(s_lock);
+  return ready;
 }
 
 void poller_request_photo(uint32_t hex, int box_w, int box_h) {

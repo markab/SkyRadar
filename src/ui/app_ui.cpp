@@ -33,6 +33,13 @@ uint32_t s_track_start_ms = 0;
 
 // The flight being followed across the map, and how much of the map shows.
 FlightFollow s_follow;
+// Rain radar: what is held, and what was last asked for.
+RainMap s_rain;
+uint32_t s_rain_serial = 0;
+RainPlan s_rain_asked;
+uint32_t s_rain_asked_ms = 0;
+bool s_rain_asked_any = false;
+lv_obj_t* s_rain_note = nullptr;
 // The details of the flight being followed are open over its page.
 bool s_follow_detail = false;
 constexpr uint16_t kMapSteps[] = {25, 50, 100, 250, 500, 1000, 2500};
@@ -888,6 +895,17 @@ void refresh_chrome() {
   set_text(s_feed_label, feed);
   lv_obj_set_style_bg_color(s_feed_dot, theme::colour(dot), 0);
 
+  char rain[64] = "";
+  if (s_settings->show_rain) {
+    if (s_rain.levels == nullptr) {
+      snprintf(rain, sizeof rain, "Rain \xC2\xB7 waiting for RainViewer");
+    } else {
+      const uint32_t minutes = (s_rain.age_s + (s_now - s_rain.taken_ms) / 1000) / 60;
+      snprintf(rain, sizeof rain, "Rain \xC2\xB7 %u min ago \xC2\xB7 RainViewer", static_cast<unsigned>(minutes));
+    }
+  }
+  set_text(s_rain_note, rain);
+
   char range_text[16];
   fmt::range(shown_range(), s_settings->units, range_text, sizeof range_text);
   set_text(s_range_label, range_text);
@@ -937,6 +955,8 @@ void build(lv_obj_t* screen) {
   lv_obj_set_style_bg_opa(s_feed_dot, LV_OPA_COVER, 0);
   s_feed_label = text(screen, 52, 550, 18, theme::kMuted);
   s_scope_note = text(screen, 52, 526, 18, theme::kMuted);
+  // RainViewer asks for its name beside its data.
+  s_rain_note = text(screen, 52, 574, 14, theme::kMuted);
   for (lv_obj_t* l : {s_feed_label, s_scope_note}) {
     lv_obj_set_style_bg_color(l, theme::colour(theme::kBg), 0);
     lv_obj_set_style_bg_opa(l, LV_OPA_COVER, 0);
@@ -1228,6 +1248,33 @@ void app_ui_tick(uint32_t now_ms) {
   }
   const bool poll = s_store->generation() != s_seen_generation;
 
+  // Rain: ask for the tiles under the picture when the picture moves to other
+  // tiles, and every two minutes in case there is a newer reading. The host
+  // answers only when what it fetched is new.
+  static uint32_t rain_looked_ms = 0;
+  if (!s_settings->show_rain) {
+    if (s_rain.levels != nullptr) {
+      rain_map_free(&s_rain);
+      ++s_rain_serial;
+      s_last_radar_ms = 0;
+    }
+    s_rain_asked_any = false;
+  } else if (now_ms - rain_looked_ms >= 250 && s_host && s_host->request_rain) {
+    rain_looked_ms = now_ms;
+    const bool following = s_mode == Mode::Follow && s_follow.has_aircraft();
+    if (following || s_settings->has_home) {
+      const geo::LatLon centre = following ? s_follow.position_at(now_ms) : s_store->home();
+      // From the middle of the picture to its edge: the scope's ring is 234 of its 300 pixels.
+      const RainPlan plan = rain_plan(centre.lat, centre.lon, shown_range() * 1.3);
+      if (!s_rain_asked_any || plan != s_rain_asked || now_ms - s_rain_asked_ms >= 120000) {
+        s_rain_asked_any = true;
+        s_rain_asked = plan;
+        s_rain_asked_ms = now_ms;
+        s_host->request_rain(plan);
+      }
+    }
+  }
+
   if (poll || now_ms - s_last_panel_ms >= 1000) {
     s_last_panel_ms = now_ms;
     s_seen_generation = s_store->generation();
@@ -1270,6 +1317,8 @@ void app_ui_tick(uint32_t now_ms) {
     state.show_alert_ring = s_alerts->active_kind() == AlertKind::Military && s_mode != Mode::Tracking;
     state.now_ms = now_ms;
     state.follow = s_mode == Mode::Follow ? &s_follow : nullptr;
+    state.rain = s_settings->show_rain && s_rain.levels != nullptr ? &s_rain : nullptr;
+    state.rain_serial = s_rain_serial;
     radar_view_update(state);
   }
 }
@@ -1423,6 +1472,16 @@ void app_ui_show_follow_page() {
   if (s_mode != Mode::Follow) return;
   s_follow_detail = false;
   show_page(Mode::Follow);
+}
+
+void app_ui_set_rain(RainMap* map) {
+  rain_map_free(&s_rain);
+  s_rain = *map;
+  s_rain.taken_ms = s_now;
+  map->levels = nullptr;
+  ++s_rain_serial;
+  s_last_radar_ms = 0;
+  s_last_panel_ms = 0;
 }
 
 // planespotters.net lets a thumbnail be shown when it carries the
