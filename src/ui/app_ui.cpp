@@ -939,10 +939,9 @@ void build(lv_obj_t* screen) {
   }
 
   // The range, at the head of the panel on every page: each page begins below it.
-  for (lv_obj_t* b : {round_button(screen, kPanelX + 24, 12, '-', on_minus),
-                      round_button(screen, kPanelX + 24 + 44 + 104, 12, '+', on_plus)}) {
-    lv_obj_set_size(b, 44, 44);
-  }
+  lv_obj_t* const range_buttons[] = {round_button(screen, kPanelX + 24, 12, '-', on_minus),
+                                     round_button(screen, kPanelX + 24 + 44 + 104, 12, '+', on_plus)};
+  for (lv_obj_t* b : range_buttons) lv_obj_set_size(b, 44, 44);
   s_range_caption = text(screen, kPanelX + 72, 6, 14, theme::kMuted);
   lv_obj_set_width(s_range_caption, 96);
   lv_obj_set_style_text_align(s_range_caption, LV_TEXT_ALIGN_CENTER, 0);
@@ -1098,6 +1097,12 @@ void build(lv_obj_t* screen) {
   s_f_again = button(s_follow_page, 24 + 240 + 16, 464, 120, 56, "Again", theme::kAccent, on_follow_again, 20);
   // In the same place: one is for a flight that was found, the other for one that was not.
   s_f_details = button(s_follow_page, 24 + 240 + 16, 464, 120, 56, "Details", theme::kControl, on_follow_details, 20);
+
+  // The pages are made after the range buttons and lie over them: a page is
+  // an object, and an object takes the touches that land on it. Lifted above
+  // the pages here, the buttons get their taps; what is made after this, the
+  // search and the settings among it, still lies over them.
+  for (lv_obj_t* b : range_buttons) lv_obj_move_foreground(b);
 
   // ---- over everything
   s_clock = text_right(screen, 1024 - 24, 20, 24, theme::kMuted, 90);

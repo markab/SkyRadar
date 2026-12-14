@@ -521,6 +521,17 @@ void shot(const char* dir, const char* name) {
   char path[512];
   snprintf(path, sizeof path, "%s/%s.bmp", dir, name);
   if (sim_backend_save_bmp(path)) printf("[sim] wrote %s\n", path);
+  // A picture cannot show what takes a touch. On the pages that show the
+  // range buttons, a finger on each must reach a 44 px button and not the
+  // page that lies around it.
+  for (const char* page : {"main", "detail", "tracking", "follow"}) {
+    if (strcmp(name, page)) continue;
+    for (lv_coord_t x : {646, 794}) {
+      lv_point_t at{x, 34};
+      lv_obj_t* hit = lv_indev_search_obj(lv_scr_act(), &at);
+      if (!hit || lv_obj_get_width(hit) != 44) printf("[sim] TAP FAILS: %s, range button at %d\n", name, x);
+    }
+  }
 }
 
 // Runs the invented scenario from `from_s` to `to_s` on the app's own clock,
