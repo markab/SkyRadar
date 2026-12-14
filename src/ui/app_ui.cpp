@@ -892,7 +892,7 @@ void refresh_chrome() {
   } else {
     const uint32_t age = (s_now - s_feed.last_ok_ms) / 1000;
     if (age < 60) snprintf(feed, sizeof feed, "%s \xC2\xB7 %u s", s_feed.source, static_cast<unsigned>(age));
-    else snprintf(feed, sizeof feed, "%s \xC2\xB7 %u min ago", s_feed.source, static_cast<unsigned>(age / 60));
+    else snprintf(feed, sizeof feed, "%s \xC2\xB7 %u min", s_feed.source, static_cast<unsigned>(age / 60));
     dot = age < 30 ? theme::kGood : age < 90 ? theme::kWarning : theme::kAlarm;
   }
   set_text(s_feed_label, feed);
@@ -901,10 +901,10 @@ void refresh_chrome() {
   char rain[64] = "";
   if (s_settings->show_rain) {
     if (s_rain.levels == nullptr) {
-      snprintf(rain, sizeof rain, "Rain \xC2\xB7 waiting for RainViewer");
+      snprintf(rain, sizeof rain, "RainViewer \xC2\xB7 waiting");
     } else {
       const uint32_t minutes = (s_rain.age_s + (s_now - s_rain.taken_ms) / 1000) / 60;
-      snprintf(rain, sizeof rain, "Rain \xC2\xB7 %u min ago \xC2\xB7 RainViewer", static_cast<unsigned>(minutes));
+      snprintf(rain, sizeof rain, "RainViewer \xC2\xB7 %u min", static_cast<unsigned>(minutes));
     }
   }
   set_text(s_rain_note, rain);
@@ -959,8 +959,9 @@ void build(lv_obj_t* screen) {
   s_feed_label = text(screen, 52, 550, 18, theme::kMuted);
   s_scope_note = text(screen, 52, 526, 18, theme::kMuted);
   // RainViewer asks for its name beside its data.
-  s_rain_note = text(screen, 52, 574, 14, theme::kMuted);
-  for (lv_obj_t* l : {s_feed_label, s_scope_note}) {
+  // The same size and backing as the feed line above it.
+  s_rain_note = text(screen, 52, 574, 18, theme::kMuted);
+  for (lv_obj_t* l : {s_feed_label, s_scope_note, s_rain_note}) {
     lv_obj_set_style_bg_color(l, theme::colour(theme::kBg), 0);
     lv_obj_set_style_bg_opa(l, LV_OPA_COVER, 0);
   }

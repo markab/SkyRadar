@@ -250,7 +250,7 @@ an update, unless alerts are allowed then (see [Alerts](#alerts)).
 | **Altitude** | Show only aircraft between two altitudes. |
 | **Most aircraft** | A ceiling on how many are drawn and listed, nearest first, up to 500. When it is leaving some out, the list header says so ("nearest 200 shown"). |
 | **Map** | Off, **Lines** (the coast and country borders) or **Colour** (the same, with the land and the sea faintly shaded). |
-| **Rain** | Rain radar from [RainViewer](https://www.rainviewer.com/) laid over the map, light to heavy as dim blue to lilac. It is read every ten minutes; the line under the feed says how old it is. Radar reaches land and coasts, not mid-ocean, and is coarse closer in than about 25 nm. Off until switched on. |
+| **Rain** | Rain radar from [RainViewer](https://www.rainviewer.com/) laid over the map, light to heavy as dim blue to lilac. It is read every ten minutes; the line under the feed ("RainViewer · 7 min") says how old it is. Radar reaches land and coasts, not mid-ocean, and is coarse closer in than about 25 nm. Off until switched on. |
 | **Show** | Range rings, labels, aircraft on the ground, and airports. |
 | **Symbols by type** | Draw each aircraft as an outline of its kind in place of an arrowhead. |
 | **Military airfields** | Mark military airfields on the radar. |
