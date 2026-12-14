@@ -378,6 +378,8 @@ void rebuild_rows() {
   lv_txt_get_size(&sub_size, sub, theme::font(18), 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
   const lv_coord_t room = kPanelW - 24 - (24 + title_size.x + 12);
   if (sub_size.x > room && s_settings->has_home) snprintf(sub, sizeof sub, "within %s", range_text);
+  // More in range than "Most aircraft" allows: say that the rest are left out.
+  if (within > s_settings->max_ac) snprintf(sub, sizeof sub, "nearest %u shown", static_cast<unsigned>(s_settings->max_ac));
   lv_obj_set_width(s_list_sub, room);
   lv_obj_set_x(s_list_sub, kPanelW - 24 - room);
   set_text(s_list_sub, sub);
