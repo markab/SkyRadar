@@ -58,6 +58,7 @@ void on_settings(const Settings& from) {
   st.show_coast = from.show_coast;
   st.show_borders = from.show_borders;
   st.show_airports = from.show_airports;
+  st.show_bases = from.show_bases;
   st.show_labels = from.show_labels;
   st.symbols_by_type = from.symbols_by_type;
   st.show_ground = from.show_ground;
@@ -65,6 +66,7 @@ void on_settings(const Settings& from) {
   st.al_mil = from.al_mil;
   st.al_mil_nm = from.al_mil_nm;
   st.al_repeat_s = from.al_repeat_s;
+  st.al_repeat_n = from.al_repeat_n;
   st.al_wake = from.al_wake;
   st.al_quiet = from.al_quiet;
   st.al_emerg = from.al_emerg;

@@ -21,6 +21,8 @@ constexpr uint32_t MAX_AIRCRAFT_STEPS[] = {25, 50, 100, 150, 200, 300, 500};
 // 0 at the end of the alert range is "anywhere on the radar".
 constexpr uint32_t ALERT_NM_STEPS[] = {5, 10, 15, 25, 50, 100, 0};
 constexpr uint16_t REPEAT_S[] = {0, 15, 30, 60, 300};
+// How many times an alert repeats; 0 at the end is for as long as it stays.
+constexpr uint8_t REPEAT_N[] = {1, 2, 3, 5, 0};
 constexpr uint32_t POLL_STEPS[] = {2, 3, 5, 10, 15, 30, 60};
 // A floor of 0 is the ground; a ceiling of 0 is no limit.
 constexpr int32_t ALT_STEPS[] = {0, 1000, 2000, 5000, 10000, 18000, 25000, 30000, 40000};
@@ -46,8 +48,8 @@ lv_obj_t* s_max_ac = nullptr;
 lv_obj_t* s_max_ac_value = nullptr;
 lv_obj_t* s_show_rings = nullptr;
 lv_obj_t* s_show_coast = nullptr;
-lv_obj_t* s_show_borders = nullptr;
 lv_obj_t* s_show_airports = nullptr;
+lv_obj_t* s_show_bases = nullptr;
 lv_obj_t* s_show_labels = nullptr;
 lv_obj_t* s_symbols = nullptr;
 lv_obj_t* s_show_ground = nullptr;
@@ -58,6 +60,7 @@ lv_obj_t* s_al_mil = nullptr;
 lv_obj_t* s_al_nm = nullptr;
 lv_obj_t* s_al_nm_value = nullptr;
 lv_obj_t* s_al_repeat = nullptr;
+lv_obj_t* s_al_times = nullptr;
 lv_obj_t* s_al_wake = nullptr;
 lv_obj_t* s_al_quiet = nullptr;
 lv_obj_t* s_al_emerg = nullptr;
@@ -84,7 +87,7 @@ struct Flag {
 };
 const Flag FLAGS[] = {
     {&s_show_rings, &Settings::show_rings},     {&s_show_coast, &Settings::show_coast},
-    {&s_show_borders, &Settings::show_borders}, {&s_show_airports, &Settings::show_airports},
+    {&s_show_airports, &Settings::show_airports}, {&s_show_bases, &Settings::show_bases},
     {&s_symbols, &Settings::symbols_by_type},
     {&s_show_labels, &Settings::show_labels},   {&s_show_ground, &Settings::show_ground},
     {&s_mil_only, &Settings::mil_only},         {&s_al_mil, &Settings::al_mil},
@@ -196,6 +199,14 @@ void refresh() {
   lv_btnmatrix_set_btn_ctrl(s_al_repeat, repeat, LV_BTNMATRIX_CTRL_CHECKED);
   set_disabled(s_al_nm, !s_cfg.al_mil);
   set_disabled(s_al_repeat, !s_cfg.al_mil);
+  uint16_t times = 2;
+  for (uint16_t i = 0; i < 5; ++i) {
+    if (REPEAT_N[i] == s_cfg.al_repeat_n) {
+      times = i;
+    }
+  }
+  lv_btnmatrix_set_btn_ctrl(s_al_times, times, LV_BTNMATRIX_CTRL_CHECKED);
+  set_disabled(s_al_times, !s_cfg.al_mil || s_cfg.al_repeat_s == 0);
   // With neither alert on there is nothing to wake for.
   set_disabled(s_al_wake, !s_cfg.al_mil && !s_cfg.al_emerg);
   set_disabled(s_al_quiet, !s_cfg.al_mil && !s_cfg.al_emerg);
@@ -230,6 +241,8 @@ void refresh() {
 void on_flag(lv_event_t* event) {
   const auto* flag = static_cast<const Flag*>(lv_event_get_user_data(event));
   s_cfg.*flag->field = lv_obj_has_state(*flag->toggle, LV_STATE_CHECKED);
+  // One switch for the whole outline.
+  s_cfg.show_borders = s_cfg.show_coast;
   save();
   refresh();
 }
@@ -299,6 +312,16 @@ void on_repeat(lv_event_t* /*event*/) {
     return;
   }
   s_cfg.al_repeat_s = REPEAT_S[picked];
+  save();
+  refresh();
+}
+
+void on_times(lv_event_t* /*event*/) {
+  const uint16_t picked = lv_btnmatrix_get_selected_btn(s_al_times);
+  if (picked > 4) {
+    return;
+  }
+  s_cfg.al_repeat_n = REPEAT_N[picked];
   save();
 }
 
@@ -558,9 +581,9 @@ void radar_build_page(lv_obj_t* tile) {
   lv_obj_set_style_pad_row(right, 9, LV_PART_MAIN);
   caption(right, "SHOW");
   flag_row(right, "Range rings", &s_show_rings);
-  flag_row(right, "Coastline", &s_show_coast);
-  flag_row(right, "Country borders", &s_show_borders);
+  flag_row(right, "Coast and borders", &s_show_coast);
   flag_row(right, "Airports", &s_show_airports);
+  flag_row(right, "Military airfields", &s_show_bases);
   flag_row(right, "Labels", &s_show_labels);
   flag_row(right, "On the ground", &s_show_ground);
   divider(right);
@@ -579,6 +602,8 @@ void alerts_build_page(lv_obj_t* tile) {
                         on_alert_nm);
   static const char* REPEAT[] = {"Once", "15 s", "30 s", "1 min", "5 min", ""};
   s_al_repeat = choice_row(left, "Repeat", REPEAT, 400, on_repeat);
+  static const char* TIMES[] = {"1", "2", "3", "5", "No limit", ""};
+  s_al_times = choice_row(left, "Times", TIMES, 400, on_times);
   divider(left);
   flag_row(left, "Wake the screen", &s_al_wake);
   flag_row(left, "Alert in quiet hours", &s_al_quiet);

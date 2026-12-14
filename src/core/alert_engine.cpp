@@ -10,7 +10,7 @@ constexpr float kLeaveFactor = 1.10f;
 AlertEngine::Memory* AlertEngine::remember(uint32_t hex, uint32_t now_ms) {
   for (Memory& m : memory_)
     if (m.hex == hex) { m.seen_ms = now_ms; return &m; }
-  memory_.push_back({hex, false, 0, 0, now_ms});
+  memory_.push_back({hex, false, 0, 0, 0, now_ms});
   return &memory_.back();
 }
 
@@ -47,10 +47,12 @@ AlertEvent AlertEngine::evaluate(const std::vector<Aircraft>& aircraft, const Se
       const float limit = settings.al_mil_nm == 0 ? 1e9f : static_cast<float>(settings.al_mil_nm);
       const bool inside = m->mil_inside ? ac.dist_nm <= limit * kLeaveFactor : ac.dist_nm <= limit;
       if (inside) {
-        const bool repeat_due = settings.al_repeat_s > 0 && m->mil_inside &&
+        const bool more = settings.al_repeat_n == 0 || m->mil_repeats < settings.al_repeat_n;
+        const bool repeat_due = settings.al_repeat_s > 0 && m->mil_inside && more &&
                                 now_ms - m->mil_last_ms >= settings.al_repeat_s * 1000u;
         if (!m->mil_inside || repeat_due) {
           m->mil_last_ms = now_ms;
+          m->mil_repeats = m->mil_inside ? m->mil_repeats + 1 : 0;
           // Nearest first when several arrive in one poll.
           if (military.kind == AlertKind::None) military = {AlertKind::Military, ac.hex, !seed};
         }

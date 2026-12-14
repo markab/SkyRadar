@@ -40,7 +40,7 @@ return. No code, artwork or layout was copied from it.
 ## Data
 
 - Coastline and country borders: [Natural Earth](https://www.naturalearthdata.com/) 1:50m, public domain.
-- Airports: [OurAirports](https://ourairports.com/data/), public domain.
+- Airports and military airfields: [OurAirports](https://ourairports.com/data/), public domain.
 - Live aircraft: [adsb.fi](https://adsb.fi/) and [adsb.lol](https://adsb.lol/).
 - Routes: [adsbdb](https://www.adsbdb.com/).
 - Photographs: [planespotters.net](https://www.planespotters.net/), each credited on screen to

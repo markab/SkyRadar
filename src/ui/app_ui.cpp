@@ -71,7 +71,7 @@ std::vector<uint32_t> s_rows;    // hex per row, in display order
 
 lv_obj_t* s_detail_page;
 lv_obj_t *s_d_call, *s_d_oper, *s_d_reg, *s_d_type, *s_d_photo_text, *s_d_type_name, *s_d_route;
-lv_obj_t *s_d_photo_img, *s_d_photo_credit;
+lv_obj_t *s_d_photo_box, *s_d_photo_img, *s_d_photo_credit;
 lv_obj_t *s_link = nullptr, *s_link_qr = nullptr, *s_link_credit = nullptr;
 
 // The photograph of the aircraft that is open. One at a time: it is fetched
@@ -84,7 +84,6 @@ struct {
   lv_img_dsc_t dsc = {};
 } s_photo;
 lv_obj_t *s_d_val[6], *s_d_unit[6];
-lv_obj_t* s_d_mil;
 
 lv_obj_t* s_track_page;
 lv_obj_t *s_t_call, *s_t_sub, *s_t_route, *s_t_stats, *s_t_chart, *s_t_switch;
@@ -441,13 +440,14 @@ void refresh_detail() {
   set_text(s_d_photo_text, !s_settings->photos_on ? "Photographs are switched off"
                            : s_photo.hex == ac->hex && s_photo.state == PhotoState::Loading ? "Finding a photograph..."
                                                                                              : "No photograph");
-  if (ac->military && s_alerts->is_active(ac->hex) && s_settings->al_mil_nm > 0) {
-    char range_text[16], warn[64];
-    fmt::range(s_settings->al_mil_nm, s_settings->units, range_text, sizeof range_text);
-    snprintf(warn, sizeof warn, "Military \xC2\xB7 inside your %s alert range", range_text);
-    set_text(s_d_mil, warn);
-  } else {
-    set_text(s_d_mil, ac->military ? "Military aircraft" : ac->emergency() ? "Emergency squawk" : "");
+  // The card is the size of the picture, so none of it shows beside one that
+  // is narrower than the space; the full card is for the words when there is none.
+  const lv_coord_t box_w = have_photo ? static_cast<lv_coord_t>(s_photo.image.width) : kPhotoBoxW;
+  const lv_coord_t box_h = have_photo ? static_cast<lv_coord_t>(s_photo.image.height) : kPhotoBoxH;
+  if (lv_obj_get_width(s_d_photo_box) != box_w || lv_obj_get_height(s_d_photo_box) != box_h) {
+    lv_obj_set_size(s_d_photo_box, box_w, box_h);
+    lv_obj_set_pos(s_d_photo_box, 24 + (kPhotoBoxW - box_w) / 2, 92 + (kPhotoBoxH - box_h) / 2);
+    lv_obj_set_style_max_width(s_d_photo_credit, box_w - 16, 0);
   }
   fill_grid(*ac, s_d_val, s_d_unit);
 }
@@ -950,7 +950,7 @@ void build(lv_obj_t* screen) {
   lv_label_set_long_mode(s_d_oper, LV_LABEL_LONG_DOT);
   s_d_reg = text_right(s_detail_page, kPanelW - 24, 28, 24, theme::kText, 130);
   s_d_type = text_right(s_detail_page, kPanelW - 24, 60, 18, theme::kMuted, 100);
-  lv_obj_t* photo = plain(s_detail_page, 24, 92, 376, 196);
+  lv_obj_t* photo = s_d_photo_box = plain(s_detail_page, 24, 92, kPhotoBoxW, kPhotoBoxH);
   lv_obj_set_style_bg_color(photo, theme::colour(theme::kCard), 0);
   lv_obj_set_style_bg_opa(photo, LV_OPA_COVER, 0);
   lv_obj_set_style_radius(photo, 16, 0);
@@ -983,8 +983,6 @@ void build(lv_obj_t* screen) {
   lv_label_set_long_mode(s_d_route, LV_LABEL_LONG_DOT);
   hairline(s_detail_page, 24, 366, 376);
   build_grid(s_detail_page, 376, s_d_val, s_d_unit);
-  s_d_mil = text(s_detail_page, 24, 0, 18, theme::kAlarm);
-  lv_obj_set_pos(s_d_mil, 40, 258);  // inside the photo box, bottom left
   // Track keeps the radar on home and shows this aircraft alone; Follow moves
   // the map with it, as far as it goes.
   button(s_detail_page, 24, 504, 180, 56, "Track", theme::kAccent, on_track);

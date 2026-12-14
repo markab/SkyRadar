@@ -43,6 +43,7 @@ void each_field(Store& io, Settings& s) {
   io.flag("show_coast", s.show_coast);
   io.flag("show_borders", s.show_borders);
   io.flag("show_airports", s.show_airports);
+  io.flag("show_bases", s.show_bases);
   io.flag("show_labels", s.show_labels);
   io.flag("sym_type", s.symbols_by_type);
   io.flag("show_ground", s.show_ground);
@@ -57,6 +58,7 @@ void each_field(Store& io, Settings& s) {
   io.u16("al_mil_nm", s.al_mil_nm);
   // Seconds. "al_repeat" was the same thing in minutes, in 0.1.0.
   io.u16("al_rep_s", s.al_repeat_s);
+  io.u8("al_rep_n", s.al_repeat_n);
   io.flag("al_wake", s.al_wake);
   io.flag("al_quiet", s.al_quiet);
   io.flag("al_emerg", s.al_emerg);

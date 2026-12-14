@@ -4,7 +4,8 @@
 // Rules (docs/PLAN.md section 6):
 //  - Military: an aircraft flagged military by the feed comes within the
 //    chosen distance (0 = anywhere on the radar). Once per aircraft, or again
-//    every N minutes while it stays inside.
+//    at the chosen interval while it stays inside, up to the chosen number of
+//    times. One that leaves and comes back starts afresh.
 //  - Emergency: squawk 7500, 7600 or 7700 anywhere on the radar; once per
 //    aircraft and code.
 //  - The first poll after a start or a settings change only takes note of who
@@ -52,6 +53,7 @@ class AlertEngine {
     uint32_t hex;
     bool mil_inside;
     uint32_t mil_last_ms;
+    uint8_t mil_repeats;   // repeats already given for this visit
     uint16_t emerg_code;   // the code already alerted for, 0 if none
     uint32_t seen_ms;
   };

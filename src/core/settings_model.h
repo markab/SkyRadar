@@ -46,6 +46,7 @@ struct Settings {
   bool show_coast = true;
   bool show_borders = true;
   bool show_airports = true;
+  bool show_bases = false;     // military airfields
   bool show_labels = true;
   LabelLine label_line = LabelLine::Level;
   bool show_ground = true;
@@ -60,6 +61,7 @@ struct Settings {
   bool al_mil = true;
   uint16_t al_mil_nm = 25;     // 0 = anywhere on the radar
   uint16_t al_repeat_s = 0;    // seconds; 0 = once for each aircraft
+  uint8_t al_repeat_n = 3;     // how many times it repeats; 0 = for as long as it stays
   bool al_wake = true;
   bool al_quiet = false;       // alert in the overnight hours too
   bool al_emerg = true;

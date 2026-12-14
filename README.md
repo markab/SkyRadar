@@ -327,6 +327,7 @@ file somewhere else, type the whole path, for example
 |---|---|
 | **Military aircraft: Alert when one is near** | A banner, a red edge to the screen and the military sound when a military aircraft comes within the distance set by **Within**. Slide Within to the end for anywhere on the radar. |
 | **Repeat** | Once for each aircraft, or again every 15 or 30 seconds, or 1 or 5 minutes, while it stays in range. |
+| **Times** | How many times it repeats: 1, 2, 3 or 5, or no limit. An aircraft that leaves and comes back starts afresh. |
 | **Emergency squawk: Alert when seen** | The same for an aircraft squawking 7500 (unlawful interference), 7600 (radio failure) or 7700 (general emergency), anywhere on the radar. |
 | **Wake the screen** | Light the screen for an alert when it is dimmed or off. |
 | **Alert in quiet hours** | Off: alerts are silent and the screen stays dark in the overnight hours. On: they sound and wake the screen regardless. |
@@ -411,7 +412,7 @@ The same family's 10.1″ board runs the same platform code in
 | Operator, type and route | [adsbdb](https://www.adsbdb.com/) | Asked only about an aircraft you open, or a flight you search for. Routes come from a table of callsigns and are sometimes out of date. |
 | Photographs | [planespotters.net](https://www.planespotters.net/) | Asked only about an aircraft you open. |
 | Coastline and borders | [Natural Earth](https://www.naturalearthdata.com/) 1:50m | Public domain, built into the firmware. |
-| Airports | [OurAirports](https://ourairports.com/data/) | Public domain, built into the firmware. |
+| Airports and military airfields | [OurAirports](https://ourairports.com/data/) | Public domain, built into the firmware. Military airfields are picked out by name, so the odd one is missed; they are off until switched on under Settings, Radar. |
 
 **Photographs belong to their photographers.** As planespotters.net's terms of use ask,
 each is shown as a thumbnail, whole, with the credit "© photographer's name" and a link

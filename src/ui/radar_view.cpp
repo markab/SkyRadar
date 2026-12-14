@@ -171,6 +171,47 @@ void draw_airports(const geo::Projection& proj, uint16_t range_nm) {
   }
 }
 
+// Military airfields: a small square and, close in, the name.
+void draw_bases(const geo::Projection& proj, uint16_t range_nm) {
+  const bool minor = range_nm <= 50;
+  const bool names = range_nm <= 100;
+  if (s_map && range_nm > 100) return;
+  const double reach = range_nm * (s_map ? 1.5 : 1.05);
+  const geo::LatLon home = proj.home;
+  const double dlat = reach / 60.0;
+  struct Box { lv_coord_t x1, y1, x2, y2; };
+  static constexpr uint16_t kMostNames = 48;
+  Box taken[kMostNames];
+  uint16_t placed = 0;
+  for (uint16_t i = 0; i < basemap_base_count; ++i) {
+    const BasemapBase& base = basemap_bases[i];
+    if (base.minor && !minor) continue;
+    const double lat = base.lat / static_cast<double>(kBasemapScale);
+    if (fabs(lat - home.lat) > dlat) continue;
+    const geo::LatLon at{lat, base.lon / static_cast<double>(kBasemapScale)};
+    if (geo::distance_nm(home, at) > reach) continue;
+    double x, y;
+    proj.to_xy(at, &x, &y);
+    const lv_coord_t cx = static_cast<lv_coord_t>(lround(x)), cy = static_cast<lv_coord_t>(lround(y));
+    canvas_line(cx - 4, cy - 4, cx + 4, cy - 4, theme::kBase, 1);
+    canvas_line(cx + 4, cy - 4, cx + 4, cy + 4, theme::kBase, 1);
+    canvas_line(cx + 4, cy + 4, cx - 4, cy + 4, theme::kBase, 1);
+    canvas_line(cx - 4, cy + 4, cx - 4, cy - 4, theme::kBase, 1);
+    if (!names) continue;
+    // Bases cluster: a name that would run into one already written is left
+    // out, and its square stands for it.
+    const Box box{static_cast<lv_coord_t>(cx - 6), static_cast<lv_coord_t>(cy - 9),
+                  static_cast<lv_coord_t>(cx + 12 + 8 * static_cast<lv_coord_t>(strlen(base.name))),
+                  static_cast<lv_coord_t>(cy + 9)};
+    bool clear = true;
+    for (uint16_t k = 0; k < placed && clear; ++k)
+      clear = box.x2 < taken[k].x1 || box.x1 > taken[k].x2 || box.y2 < taken[k].y1 || box.y1 > taken[k].y2;
+    if (!clear) continue;
+    if (placed < kMostNames) taken[placed++] = box;
+    canvas_text(cx + 9, cy - 8, base.name, theme::kBase, 14, LV_TEXT_ALIGN_LEFT, 220);
+  }
+}
+
 void draw_background() {
   const Settings& st = *s_state.settings;
   const uint16_t range = s_state.range_nm;
@@ -183,6 +224,7 @@ void draw_background() {
   if (st.show_borders) draw_layer(basemap_borders, proj, reach, theme::kBorder);
   if (st.show_coast) draw_layer(basemap_coast, proj, reach, theme::kCoast);
   if (st.show_airports) draw_airports(proj, range);
+  if (st.show_bases) draw_bases(proj, range);
 
   if (s_map) {
     // The moving map has no rings: distance from the aircraft is not the point.
@@ -934,7 +976,7 @@ void radar_view_update(const RadarState& state) {
   s_map = map;
   const geo::LatLon home = s_centre;
   const uint8_t layers = (st.show_rings ? 1 : 0) | (st.show_coast ? 2 : 0) | (st.show_borders ? 4 : 0) |
-                         (st.show_airports ? 8 : 0);
+                         (st.show_airports ? 8 : 0) | (st.show_bases ? 16 : 0);
   const BackgroundKey key{state.range_nm, home.lat, home.lon, layers, static_cast<uint8_t>(st.units), map};
   bool changed = false;
   if (!(key == s_drawn)) {

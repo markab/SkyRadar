@@ -537,7 +537,23 @@ void test_alerts() {
   check(e.kind == AlertKind::None, "repeat: not before the interval");
   e = engine.evaluate(list, st, 15000 + 5 * 60000 + 1000);
   check(e.kind == AlertKind::Military, "repeat: after the interval");
+  st.al_repeat_n = 2;
+  e = engine.evaluate(list, st, 15000 + 11 * 60000);
+  check(e.kind == AlertKind::Military, "repeat: the second of two");
+  e = engine.evaluate(list, st, 15000 + 17 * 60000);
+  check(e.kind == AlertKind::None, "repeat: no more than the number chosen");
+  list[1].dist_nm = 28.0f;
+  engine.evaluate(list, st, 15000 + 18 * 60000);
+  list[1].dist_nm = 24.0f;
+  e = engine.evaluate(list, st, 15000 + 19 * 60000);
+  check(e.kind == AlertKind::Military, "repeat: a return alerts afresh");
+  e = engine.evaluate(list, st, 15000 + 25 * 60000);
+  check(e.kind == AlertKind::Military, "repeat: and its repeats start again");
+  st.al_repeat_n = 0;
+  for (int i = 0; i < 4; ++i) e = engine.evaluate(list, st, 15000 + (31 + 6 * i) * 60000);
+  check(e.kind == AlertKind::Military, "repeat: no limit keeps going");
   st.al_repeat_s = 0;
+  st.al_repeat_n = 3;
 
   list.push_back(make(4, 80, false, 7700));
   e = engine.evaluate(list, st, 400000);

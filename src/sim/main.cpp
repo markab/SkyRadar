@@ -525,6 +525,16 @@ int shots(const char* dir) {
   s_settings.range_nm = 250;
   app_ui_settings_changed();
   shot(dir, "main_250nm");
+  s_settings.show_bases = true;
+  s_settings.range_nm = 100;
+  app_ui_settings_changed();
+  settle(3);
+  shot(dir, "main_bases");
+  s_settings.range_nm = 50;
+  app_ui_settings_changed();
+  settle(3);
+  shot(dir, "main_bases_50nm");
+  s_settings.show_bases = false;
 
   // The same sky with an outline for each kind of aircraft.
   s_settings.range_nm = 50;

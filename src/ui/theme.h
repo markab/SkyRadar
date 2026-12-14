@@ -28,6 +28,7 @@ static constexpr uint32_t kRing = 0x2C2C2E;
 static constexpr uint32_t kCoast = 0x4A4A50;
 static constexpr uint32_t kBorder = 0x34343A;
 static constexpr uint32_t kAirport = 0x6E6E73;
+static constexpr uint32_t kBase = 0x7A4E96;       // military airfields: the military purple, held back
 
 // Aircraft, by altitude. Low is amber, never red: red means an emergency.
 static constexpr uint32_t kAltGround = 0x8E8E93;
