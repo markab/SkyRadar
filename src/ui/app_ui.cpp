@@ -59,6 +59,7 @@ lv_obj_t* s_range_label;
 lv_obj_t* s_range_caption;
 lv_obj_t* s_banner;
 lv_obj_t* s_banner_label;
+lv_obj_t* s_handle;
 lv_obj_t* s_edge;
 lv_obj_t* s_clock;
 
@@ -294,6 +295,20 @@ void row_draw(lv_event_t* e) {
                    static_cast<lv_coord_t>(x + 96 + size.x), static_cast<lv_coord_t>(y + 30)};
     lv_draw_rect(ctx, &tag, &area);
     draw_label(ctx, area.x1 + 5, area.y1 + 1, 40, "MIL", 14, 0x000000);
+  } else if (ac->emergency()) {
+    // The squawk itself, where the military tag would be.
+    char code[8];
+    snprintf(code, sizeof code, "%04u", ac->squawk);
+    lv_point_t size;
+    lv_txt_get_size(&size, ac->label(), theme::font(24), 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    lv_draw_rect_dsc_t tag;
+    lv_draw_rect_dsc_init(&tag);
+    tag.bg_color = theme::colour(theme::kAlarm);
+    tag.radius = 5;
+    lv_area_t area{static_cast<lv_coord_t>(x + 58 + size.x), static_cast<lv_coord_t>(y + 12),
+                   static_cast<lv_coord_t>(x + 102 + size.x), static_cast<lv_coord_t>(y + 30)};
+    lv_draw_rect(ctx, &tag, &area);
+    draw_label(ctx, area.x1 + 5, area.y1 + 1, 40, code, 14, 0x000000);
   }
 
   // Second line: type, then route or operator when the lookup has them.
@@ -699,8 +714,7 @@ void on_stop(lv_event_t*) { app_ui_select(s_focus); }
 void on_details(lv_event_t*) { app_ui_select(s_focus); }
 void on_handle(lv_event_t*) { if (s_host && s_host->open_settings) s_host->open_settings(); }
 void on_banner(lv_event_t*) {
-  if (s_alerts->active_hex()) app_ui_select(s_alerts->active_hex());
-  else if (s_host && s_host->open_settings && (s_feed.problem || !s_feed.wifi)) s_host->open_settings();
+  if (s_host && s_host->open_settings && (s_feed.problem || !s_feed.wifi)) s_host->open_settings();
 }
 void on_auto_range(lv_event_t* e) {
   s_auto_range = lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED);
@@ -786,19 +800,11 @@ void refresh_banner() {
   uint32_t bg = theme::kBannerInfo, fg = theme::kText;
   // While a flight is followed the aircraft near home are not being read, so
   // there is nothing true to say about them.
+  // An alert has no banner: the red edge, the ring on the scope and the row
+  // pinned to the head of the list say it. The banner is for the panel's own
+  // troubles.
   const Aircraft* alert = s_alerts->active_hex() && s_mode != Mode::Follow ? s_store->find(s_alerts->active_hex()) : nullptr;
-  if (alert) {
-    char dist[16];
-    fmt::distance(alert->dist_nm, s_settings->units, dist, sizeof dist);
-    if (s_alerts->active_kind() == AlertKind::Emergency)
-      snprintf(message, sizeof message, "Emergency %04u \xC2\xB7 %s %s \xC2\xB7 %s %s", alert->squawk, alert->label(),
-               alert->type, dist, geo::compass8(alert->brg));
-    else
-      snprintf(message, sizeof message, "Military aircraft \xC2\xB7 %s %s \xC2\xB7 %s %s", alert->label(), alert->type,
-               dist, geo::compass8(alert->brg));
-    bg = theme::kBannerRed;
-    fg = theme::kAlarm;
-  } else if (!s_feed.wifi) {
+  if (!s_feed.wifi) {
     snprintf(message, sizeof message, "No WiFi. Tap to choose a network");
     bg = theme::kBannerAmber;
     fg = theme::kWarning;
@@ -825,7 +831,7 @@ void refresh_banner() {
     // Over the scope, clear of the panel's headings. The feed line gives way
     // to it: a banner always says something more pressing.
     lv_obj_update_layout(s_banner);
-    lv_obj_set_pos(s_banner, theme::kScopeCx - lv_obj_get_width(s_banner) / 2, 22);
+    lv_obj_set_pos(s_banner, theme::kScopeCx - lv_obj_get_width(s_banner) / 2, 538);
   }
   const bool edge_on = !lv_obj_has_flag(s_edge, LV_OBJ_FLAG_HIDDEN);
   if (alerting && !edge_on) {
@@ -898,8 +904,8 @@ void refresh_chrome() {
     if (banner) lv_obj_add_flag(obj, LV_OBJ_FLAG_HIDDEN);
     else lv_obj_clear_flag(obj, LV_OBJ_FLAG_HIDDEN);
   }
-  lv_obj_set_y(s_scope_note, banner ? 76 : 52);
-  lv_obj_set_x(s_scope_note, banner ? 32 : 48);
+  // The banner lies over the settings handle: one or the other.
+  set_hidden(s_handle, banner);
 }
 
 void build(lv_obj_t* screen) {
@@ -911,30 +917,31 @@ void build(lv_obj_t* screen) {
 
   // Scope chrome. Each piece sits on a black backing so the map does not run
   // through its text.
-  s_feed_dot = plain(screen, 32, 35, 8, 8);
+  // The feed's state sits in the bottom left corner, inside the alert edge.
+  s_feed_dot = plain(screen, 36, 557, 8, 8);
   lv_obj_set_style_radius(s_feed_dot, LV_RADIUS_CIRCLE, 0);
   lv_obj_set_style_bg_opa(s_feed_dot, LV_OPA_COVER, 0);
-  s_feed_label = text(screen, 48, 28, 18, theme::kMuted);
-  s_scope_note = text(screen, 48, 52, 18, theme::kMuted);
+  s_feed_label = text(screen, 52, 550, 18, theme::kMuted);
+  s_scope_note = text(screen, 52, 526, 18, theme::kMuted);
   for (lv_obj_t* l : {s_feed_label, s_scope_note}) {
     lv_obj_set_style_bg_color(l, theme::colour(theme::kBg), 0);
     lv_obj_set_style_bg_opa(l, LV_OPA_COVER, 0);
   }
 
-  lv_obj_t* range_back = plain(screen, 24, 500, 216, 72);
+  lv_obj_t* range_back = plain(screen, 16, 16, 228, 72);
   lv_obj_set_style_bg_color(range_back, theme::colour(theme::kBg), 0);
   lv_obj_set_style_bg_opa(range_back, LV_OPA_80, 0);
   lv_obj_set_style_radius(range_back, 36, 0);
-  round_button(screen, 32, 508, '-', on_minus);
-  round_button(screen, 172, 508, '+', on_plus);
-  s_range_caption = text(screen, 88, 514, 14, theme::kMuted);
-  lv_obj_set_width(s_range_caption, 84);
+  round_button(screen, 24, 24, '-', on_minus);
+  round_button(screen, 176, 24, '+', on_plus);
+  s_range_caption = text(screen, 80, 30, 14, theme::kMuted);
+  lv_obj_set_width(s_range_caption, 96);
   lv_obj_set_style_text_align(s_range_caption, LV_TEXT_ALIGN_CENTER, 0);
-  s_range_label = text(screen, 88, 526, 20, theme::kText);
-  lv_obj_set_width(s_range_label, 84);
+  s_range_label = text(screen, 80, 42, 20, theme::kText);
+  lv_obj_set_width(s_range_label, 96);
   lv_obj_set_style_text_align(s_range_label, LV_TEXT_ALIGN_CENTER, 0);
 
-  lv_obj_t* legend = plain(screen, 392, 518, 200, 30);
+  lv_obj_t* legend = plain(screen, 388, 30, 200, 30);
   lv_obj_add_event_cb(legend, legend_draw, LV_EVENT_DRAW_MAIN, nullptr);
 
   hairline(screen, kPanelX, 0, 1, 600);
@@ -1088,17 +1095,17 @@ void build(lv_obj_t* screen) {
   lv_obj_t* handle_area = plain(screen, 412, 544, 200, 48);
   lv_obj_add_flag(handle_area, LV_OBJ_FLAG_CLICKABLE);
   lv_obj_add_event_cb(handle_area, on_handle, LV_EVENT_CLICKED, nullptr);
-  lv_obj_t* handle = plain(handle_area, 40, 20, 120, 5);
+  lv_obj_t* handle = s_handle = plain(handle_area, 40, 20, 120, 5);
   lv_obj_set_style_bg_color(handle, theme::colour(0x48484A), 0);
   lv_obj_set_style_bg_opa(handle, LV_OPA_COVER, 0);
   lv_obj_set_style_radius(handle, 3, 0);
 
   s_banner = lv_obj_create(screen);
   lv_obj_remove_style_all(s_banner);
-  lv_obj_set_size(s_banner, LV_SIZE_CONTENT, 46);
+  lv_obj_set_size(s_banner, LV_SIZE_CONTENT, 40);
   lv_obj_set_style_max_width(s_banner, 560, 0);
   lv_obj_set_style_pad_hor(s_banner, 26, 0);
-  lv_obj_set_style_radius(s_banner, 23, 0);
+  lv_obj_set_style_radius(s_banner, 20, 0);
   lv_obj_set_style_bg_opa(s_banner, LV_OPA_COVER, 0);
   lv_obj_clear_flag(s_banner, LV_OBJ_FLAG_SCROLLABLE);
   lv_obj_add_flag(s_banner, LV_OBJ_FLAG_CLICKABLE);

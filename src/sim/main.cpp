@@ -505,21 +505,33 @@ int shots(const char* dir) {
   app_ui_settings_changed();
   run_scenario(300, 330);
   shot(dir, "alert");
-  // A tap on the alert banner opens the aircraft: found by position, as a
-  // finger would, so anything lying over the banner is caught here.
-  {
-    lv_point_t at{300, 45};
-    lv_obj_t* hit = lv_indev_search_obj(lv_scr_act(), &at);
-    if (hit != nullptr) lv_event_send(hit, LV_EVENT_CLICKED, nullptr);
-    shot(dir, "alert_banner_tap");
-    app_ui_show_list();
-  }
   app_ui_select(mil);
   shot(dir, "detail_military");
 
   s_settings.al_mil = false;
   app_ui_settings_changed();
   run_scenario(330, 334);
+
+  // An emergency squawk: no banner, the code on its row at the head of the list.
+  app_ui_show_list();
+  s_mock.emergency = true;
+  run_scenario(334, 336);
+  shot(dir, "alert_emergency");
+  s_mock.emergency = false;
+  run_scenario(336, 338);
+  // The banner is for the panel's own troubles, and takes the handle's place.
+  {
+    FeedStatus feed;
+    feed.source = s_feed_name;
+    feed.last_ok_ms = s_last_ok_ms;
+    feed.wifi = false;
+    app_ui_set_feed(feed);
+    s_clock_ms += 1000;
+    settle(3);
+    shot(dir, "no_wifi");
+    feed.wifi = true;
+    app_ui_set_feed(feed);
+  }
 
   app_ui_show_list();
   s_settings.range_nm = 250;
