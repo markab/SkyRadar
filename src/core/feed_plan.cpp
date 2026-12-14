@@ -70,11 +70,23 @@ void feed_local_url(const char* host, char* out, size_t size) {
   snprintf(out, size, "http://%s%s", host, strchr(host, '/') != nullptr ? "" : "/data/aircraft.json");
 }
 
-void feed_trim(std::vector<AircraftFix>* fixes, geo::LatLon home, int radius_nm) {
+void feed_trim(std::vector<AircraftFix>* fixes, geo::LatLon home, int radius_nm, size_t most) {
   fixes->erase(std::remove_if(fixes->begin(), fixes->end(),
                               [&](const AircraftFix& fix) {
                                 return geo::distance_nm(home, {fix.lat, fix.lon}) > radius_nm;
                               }),
+               fixes->end());
+  if (most == 0 || fixes->size() <= most) return;
+  // Too many to hold: the nearest are the ones to keep, not the first listed.
+  std::vector<std::pair<float, size_t>> order;
+  order.reserve(fixes->size());
+  for (size_t i = 0; i < fixes->size(); ++i)
+    order.push_back({static_cast<float>(geo::distance_nm(home, {(*fixes)[i].lat, (*fixes)[i].lon})), i});
+  std::nth_element(order.begin(), order.begin() + most, order.end());
+  std::vector<bool> keep(fixes->size(), false);
+  for (size_t i = 0; i < most; ++i) keep[order[i].second] = true;
+  size_t at = 0;
+  fixes->erase(std::remove_if(fixes->begin(), fixes->end(), [&](const AircraftFix&) { return !keep[at++]; }),
                fixes->end());
 }
 

@@ -251,8 +251,10 @@ bool poll_once(const Settings& settings, FeedPlan* plan) {
   char error[32] = "";
   if (ok) {
     plan->succeeded(settings, provider);
+    // A receiver lists all it hears, so its reply is cut to the radar's reach;
+    // and from any feed no more is kept than the panel holds, nearest first.
+    feed_trim(&fixes, {settings.home_lat, settings.home_lon}, feed_radius_nm(settings), kFeedMost);
     if (provider == FeedProvider::Local) {
-      feed_trim(&fixes, {settings.home_lat, settings.home_lon}, feed_radius_nm(settings));
       parsed.with_position = static_cast<int>(fixes.size());
     }
   } else {

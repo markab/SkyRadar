@@ -440,6 +440,19 @@ void test_local_feed() {
     check(vkg && !strcmp(vkg->flight, "VKG314") && !strcmp(vkg->type, "A21N") && !strcmp(vkg->category, "A3") &&
           fabsf(vkg->track - 218) < 0.1f, "with the type, the category and a worked-out heading");
     check(mil && mil->military, "and the military flag when the receiver has the database");
+    {
+      std::vector<AircraftFix> all = fixes;
+      feed_trim(&all, {52.0, 1.5}, 2000, 3);
+      bool nearest = all.size() == 3;
+      for (const AircraftFix& kept : all)
+        for (const AircraftFix& any : fixes) {
+          bool is_kept = false;
+          for (const AircraftFix& k : all) is_kept |= k.hex == any.hex;
+          if (!is_kept && geo::distance_nm({52.0, 1.5}, {any.lat, any.lon}) < geo::distance_nm({52.0, 1.5}, {kept.lat, kept.lon}))
+            nearest = false;
+        }
+      check(nearest, "too many to hold: the nearest are kept");
+    }
     feed_trim(&fixes, {52.0, 1.5}, 62);
     check(fixes.size() == 1 && fixes[0].hex == 0x43C6F1, "what lies beyond the radar's reach is dropped");
   } else printf("skip  readsb_local.json (not found)\n");

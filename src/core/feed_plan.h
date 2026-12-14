@@ -32,7 +32,13 @@ bool feed_local_clean(const char* typed, char* out, size_t size, const char** wh
 void feed_local_url(const char* host, char* out, size_t size);
 // A receiver sends everything it hears, however far away. Drops what lies
 // beyond `radius_nm` of home, as the feeds do on their side.
-void feed_trim(std::vector<AircraftFix>* fixes, geo::LatLon home, int radius_nm);
+// As many aircraft as are kept from one reply: the store holds 512, and some
+// of those are ones this reply no longer lists.
+static constexpr size_t kFeedMost = 500;
+
+// Drops what lies beyond the radius and then, when `most` is not 0, all but
+// the nearest `most`.
+void feed_trim(std::vector<AircraftFix>* fixes, geo::LatLon home, int radius_nm, size_t most = 0);
 // For asking about one flight anywhere, which a receiver at home cannot answer.
 FeedProvider feed_wide(FeedProvider provider);
 

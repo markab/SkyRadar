@@ -17,8 +17,8 @@ namespace sheet_kit {
 
 namespace {
 
-// 0 at the end is no limit.
-constexpr uint32_t MAX_AIRCRAFT_STEPS[] = {25, 50, 100, 150, 200, 300, 0};
+// The panel holds 512 at once, so 500 is as many as there are to show.
+constexpr uint32_t MAX_AIRCRAFT_STEPS[] = {25, 50, 100, 150, 200, 300, 500};
 // 0 at the end of the alert range is "anywhere on the radar".
 constexpr uint32_t ALERT_NM_STEPS[] = {5, 10, 15, 25, 50, 100, 0};
 constexpr uint16_t REPEAT_S[] = {0, 15, 30, 60, 300};
@@ -174,19 +174,11 @@ void refresh() {
   lv_label_set_text(s_alt_min, value);
   format_altitude(value, sizeof(value), s_cfg.alt_max_ft, "No limit");
   lv_label_set_text(s_alt_max, value);
-  // More than the last number offered is, to the slider, no limit.
-  int most = last_index(MAX_AIRCRAFT_STEPS);
-  for (int i = last_index(MAX_AIRCRAFT_STEPS) - 1; i >= 0 && s_cfg.max_ac != 0; --i) {
-    if (s_cfg.max_ac <= MAX_AIRCRAFT_STEPS[i]) {
-      most = i;
-    }
-  }
+  // 0 was "No limit" for the few days the slider offered it: the top step.
+  const int most = s_cfg.max_ac == 0 ? last_index(MAX_AIRCRAFT_STEPS)
+                                     : nearest_step(MAX_AIRCRAFT_STEPS, s_cfg.max_ac);
   set_slider(s_max_ac, most);
-  if (MAX_AIRCRAFT_STEPS[most] == 0) {
-    snprintf(value, sizeof(value), "No limit");
-  } else {
-    snprintf(value, sizeof(value), "%u", static_cast<unsigned>(MAX_AIRCRAFT_STEPS[most]));
-  }
+  snprintf(value, sizeof(value), "%u", static_cast<unsigned>(MAX_AIRCRAFT_STEPS[most]));
   lv_label_set_text(s_max_ac_value, value);
 
   for (const Flag& flag : FLAGS) {
@@ -623,10 +615,10 @@ void alerts_build_page(lv_obj_t* tile) {
   lv_obj_t* right = card(body, 360, CARD_H);
   caption(right, "EMERGENCY SQUAWK");
   flag_row(right, "Alert when seen", &s_al_emerg);
-  hint(right, "Squawk 7500, 7600 or 7700, anywhere on the radar.");
-  spacer(right);
-  hint(right, "Slide Within to the end for military aircraft anywhere on the radar.");
-  hint(right, "The sounds are on the Sound tab.");
+  hint(right, "Anywhere on the radar, for an aircraft squawking:");
+  lv_label_set_text(detail(right, "7500"), "Hijack");
+  lv_label_set_text(detail(right, "7600"), "Radio failure");
+  lv_label_set_text(detail(right, "7700"), "Emergency");
 }
 
 void data_build_page(lv_obj_t* tile) {

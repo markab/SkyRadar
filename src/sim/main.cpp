@@ -512,6 +512,15 @@ int shots(const char* dir) {
   app_ui_settings_changed();
   run_scenario(330, 334);
 
+  // "Most aircraft" at work: the nearest five, and the header saying so.
+  app_ui_show_list();
+  s_settings.max_ac = 5;
+  app_ui_settings_changed();
+  settle(3);
+  shot(dir, "main_nearest_5");
+  s_settings.max_ac = 200;
+  app_ui_settings_changed();
+
   // An emergency squawk: no banner, the code on its row at the head of the list.
   app_ui_show_list();
   s_mock.emergency = true;

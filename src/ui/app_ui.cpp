@@ -381,20 +381,17 @@ void rebuild_rows() {
   }
   lv_obj_invalidate(s_list_box);
 
-  char title[40], sub[48], range_text[16];
+  // The range is beside its buttons on the scope. The line by the count is
+  // only for when "Most aircraft" is leaving some of them out.
+  char title[40], sub[48] = "";
   snprintf(title, sizeof title, within == 1 ? "%d aircraft" : "%d aircraft", within);
-  fmt::range(range, s_settings->units, range_text, sizeof range_text);
   if (!s_settings->has_home) snprintf(sub, sizeof sub, "home not set");
-  else snprintf(sub, sizeof sub, "within %s of Home", range_text);
+  else if (s_settings->max_ac != 0 && within > s_settings->max_ac)
+    snprintf(sub, sizeof sub, "nearest %u shown", static_cast<unsigned>(s_settings->max_ac));
   set_text(s_list_title, title);
-  // The count grows: when the full line no longer fits beside it, "of Home" goes.
-  lv_point_t title_size, sub_size;
+  lv_point_t title_size;
   lv_txt_get_size(&title_size, title, theme::font(32), 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-  lv_txt_get_size(&sub_size, sub, theme::font(18), 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
   const lv_coord_t room = kPanelW - 24 - (24 + title_size.x + 12);
-  if (sub_size.x > room && s_settings->has_home) snprintf(sub, sizeof sub, "within %s", range_text);
-  // More in range than "Most aircraft" allows: say that the rest are left out.
-  if (s_settings->max_ac != 0 && within > s_settings->max_ac) snprintf(sub, sizeof sub, "nearest %u shown", static_cast<unsigned>(s_settings->max_ac));
   lv_obj_set_width(s_list_sub, room);
   lv_obj_set_x(s_list_sub, kPanelW - 24 - room);
   set_text(s_list_sub, sub);

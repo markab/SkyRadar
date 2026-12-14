@@ -106,7 +106,12 @@ BASE_WORDS = re.compile(
     r"\b(air base|airbase|air force base|afb|raf |rnas |naval air|army air ?field|aaf\b|mcas\b|nas\b|"
     r"air station|joint base|military|air force|base aérienne|ba \d+|fliegerhorst|heeresflugplatz|"
     r"base aérea|base aerea|aeroporto militare|vliegbasis|flyvestation|flygflottilj|"
-    r"air national guard|jrb\b)", re.I)
+    r"air national guard|jrb\b|mod\b|aac\b|army aviation)", re.I)
+# Bases the names give no sign of, by ICAO code, with the name to show.
+BASE_EXTRA = {
+    "EGUW": "Wattisham AAC", "EGVP": "Middle Wallop AAC", "EGQL": "Leuchars", "EGDN": "Netheravon",
+    "EGDJ": "Upavon", "EGOV": "RAF Valley", "EGOE": "Tern Hill", "EGDO": "RNAS Predannack",
+}
 BASE_SHORTER = [(r"\s*\(.*?\)", ""), (r"\s*/.*$", ""), (r" Air Force Base\b", " AFB"), (r" Air Base\b", " AB"),
                 (r" Airbase\b", " AB"), (r" Naval Air Station\b", " NAS"), (r"^Naval Air Station ", "NAS "),
                 (r" Army Air ?[Ff]ield\b", " AAF"), (r" Air National Guard Base\b", " ANGB"),
@@ -121,12 +126,13 @@ def bases(path):
     for r in csv.DictReader(open(path, encoding="utf-8")):
         if r["type"] not in ("large_airport", "medium_airport", "small_airport"):
             continue
-        if not BASE_WORDS.search(r["name"] + " "):
+        extra = BASE_EXTRA.get(r["ident"])
+        if not extra and not BASE_WORDS.search(r["name"] + " "):
             continue
         # One with airline service and a code is on the airport layer already.
         if r["scheduled_service"] == "yes" and r["iata_code"]:
             continue
-        name = r["name"]
+        name = extra or r["name"]
         for pattern, to in BASE_SHORTER:
             name = re.sub(pattern, to, name)
         # The panel's fonts carry ASCII.
