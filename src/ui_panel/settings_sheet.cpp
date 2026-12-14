@@ -144,6 +144,7 @@ enum class EntryKind : uint8_t {
   WifiPassword,
   DeviceName,
   Receiver,
+  PlaceName,
 };
 EntryKind s_entry_kind = EntryKind::WifiPassword;
 char s_entry_error[64] = {};
@@ -965,7 +966,8 @@ bool is_special_key(const char* key) {
 }
 
 void apply_keyboard_mode() {
-  const bool url = s_entry_kind != EntryKind::WifiPassword;
+  // A password and a place's name are words; the rest are addresses.
+  const bool url = s_entry_kind != EntryKind::WifiPassword && s_entry_kind != EntryKind::PlaceName;
   const char** map = s_keyboard_mode == KeyboardMode::Upper    ? (url ? KEYS_UPPER_URL : KEYS_UPPER)
                      : s_keyboard_mode == KeyboardMode::Digits ? KEYS_DIGITS
                      : s_keyboard_mode == KeyboardMode::Symbols ? KEYS_SYMBOLS
@@ -1017,11 +1019,12 @@ void refresh_password() {
 // The same keyboard screen types a link, an address, a code or a token. Those are
 // long, so the field wraps in a smaller font instead of trailing off.
 void refresh_entry() {
-  static const char* const TITLES[] = {"", "Device name", "Your receiver"};
+  static const char* const TITLES[] = {"", "Device name", "Your receiver", "Name of this place"};
   static const char* const HINTS[] = {
       "",
       "Letters, digits and dashes. The panel answers as this name with .local",
       "Its name or address on your network, with the port: adsbpi.lan:8080",
+      "Ten characters at most: Home, Caravan, Work",
   };
   const int kind = static_cast<int>(s_entry_kind);
   lv_label_set_text(s_join_title, TITLES[kind]);
@@ -1035,7 +1038,8 @@ void refresh_entry() {
   lv_label_set_long_mode(s_password_field, LV_LABEL_LONG_WRAP);
   set_hidden(s_password_line, false);
   set_hidden(s_keyboard, false);
-  set_disabled(s_join_button, s_password[0] == '\0');
+  // A place may be left with no name.
+  set_disabled(s_join_button, s_password[0] == '\0' && s_entry_kind != EntryKind::PlaceName);
   set_disabled(s_keyboard, false);
   refresh_password();
 }
@@ -1110,7 +1114,9 @@ void wipe_typed() {
 void save_entry() {
   const SheetActions& actions = s_actions;
   bool (*save)(const char*, char*, size_t) =
-      s_entry_kind == EntryKind::Receiver ? data_set_receiver : actions.set_device_name;
+      s_entry_kind == EntryKind::Receiver    ? data_set_receiver
+      : s_entry_kind == EntryKind::PlaceName ? data_set_place_name
+                                             : actions.set_device_name;
   s_entry_error[0] = '\0';
   if (save != nullptr && !save(s_password, s_entry_error, sizeof(s_entry_error))) {
     if (s_entry_error[0] == '\0') {
@@ -1618,16 +1624,22 @@ void settings_sheet_type_key(int key) {
 }
 
 void settings_sheet_show_entry(SheetEntry entry) {
-  s_entry_kind = entry == SheetEntry::Receiver ? EntryKind::Receiver : EntryKind::DeviceName;
+  s_entry_kind = entry == SheetEntry::Receiver    ? EntryKind::Receiver
+                 : entry == SheetEntry::PlaceName ? EntryKind::PlaceName
+                                                  : EntryKind::DeviceName;
   s_entry_error[0] = '\0';
   memset(s_password, 0, sizeof(s_password));
   // What is there now, to edit rather than retype.
   snprintf(s_password, sizeof(s_password), "%s",
-           entry == SheetEntry::Receiver ? data_receiver() : s_device.host);
+           entry == SheetEntry::Receiver    ? data_receiver()
+           : entry == SheetEntry::PlaceName ? data_place_name()
+                                            : s_device.host);
   // Long and typed by eye, so shown while typed. Show/Hide still works.
   s_password_visible = true;
   s_join_requested = false;
-  s_keyboard_mode = KeyboardMode::Lower;
+  // A new name starts with a capital.
+  s_keyboard_mode = entry == SheetEntry::PlaceName && s_password[0] == '\0' ? KeyboardMode::Upper
+                                                                            : KeyboardMode::Lower;
   apply_keyboard_mode();
   refresh_join();
   lv_obj_move_foreground(s_join_panel);

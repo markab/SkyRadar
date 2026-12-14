@@ -71,6 +71,11 @@ lv_obj_t* s_al_emerg = nullptr;
 lv_obj_t* s_lat_value = nullptr;
 lv_obj_t* s_lon_value = nullptr;
 lv_obj_t* s_feed = nullptr;
+lv_obj_t* s_places = nullptr;
+lv_obj_t* s_place_name = nullptr;
+// The selector's map: LVGL keeps the pointers, so the text has to stay put.
+char s_place_text[kPlaceCount][12] = {};
+const char* s_place_map[kPlaceCount + 1] = {s_place_text[0], s_place_text[1], s_place_text[2], ""};
 lv_obj_t* s_receiver = nullptr;
 lv_obj_t* s_receiver_row = nullptr;
 lv_obj_t* s_feed_hint = nullptr;
@@ -100,6 +105,8 @@ const Flag FLAGS[] = {
 };
 
 void save() {
+  // The coordinates on the page are those of the place in use.
+  places_store(s_cfg);
   if (sheet_actions().set_settings != nullptr) {
     sheet_actions().set_settings(s_cfg);
   }
@@ -217,6 +224,14 @@ void refresh() {
   set_disabled(s_al_quiet, !s_cfg.al_mil && !s_cfg.al_emerg);
   set_disabled(s_al_empty, !s_cfg.al_mil && !s_cfg.al_emerg);
 
+  for (uint8_t i = 0; i < kPlaceCount; ++i) {
+    snprintf(s_place_text[i], sizeof(s_place_text[i]), "%s", place_label(s_cfg, i));
+  }
+  lv_btnmatrix_set_map(s_places, s_place_map);
+  lv_btnmatrix_set_btn_ctrl_all(s_places, LV_BTNMATRIX_CTRL_CHECKABLE);
+  lv_btnmatrix_set_btn_ctrl(s_places, s_cfg.place, LV_BTNMATRIX_CTRL_CHECKED);
+  const char* place_name = s_cfg.places[s_cfg.place].name;
+  lv_label_set_text(s_place_name, place_name[0] != '\0' ? place_name : "Tap to set");
   if (s_cfg.has_home) {
     format_coordinate(value, sizeof(value), s_cfg.home_lat, 'N', 'S');
     lv_label_set_text(s_lat_value, value);
@@ -329,6 +344,19 @@ void on_times(lv_event_t* /*event*/) {
   }
   s_cfg.al_repeat_n = REPEAT_N[picked];
   save();
+}
+
+// Another of the three places: the radar moves to it at once.
+void on_place(lv_event_t* /*event*/) {
+  const uint16_t picked = lv_btnmatrix_get_selected_btn(s_places);
+  if (picked >= kPlaceCount || picked == s_cfg.place) {
+    return;
+  }
+  places_store(s_cfg);
+  s_cfg.place = static_cast<uint8_t>(picked);
+  places_apply(s_cfg);
+  save();
+  refresh();
 }
 
 void on_feed(lv_event_t* /*event*/) {
@@ -631,11 +659,34 @@ void data_build_page(lv_obj_t* tile) {
   lv_obj_t* body = page_body(tile);
 
   lv_obj_t* left = card(body, 560, CARD_H);
-  caption(left, "HOME LOCATION");
-  s_lat_value = coordinate_row(left, "Latitude", [](lv_event_t*) { open_coordinate(true); });
-  s_lon_value = coordinate_row(left, "Longitude", [](lv_event_t*) { open_coordinate(false); });
-  hint(left, "The centre of the radar. Kept on this panel and sent only to the feed, to ask "
-             "for the aircraft near it.");
+  lv_obj_set_style_pad_row(left, 10, LV_PART_MAIN);
+  caption(left, "LOCATION");
+  s_places = segmented(left, s_place_map, LV_PCT(100), on_place);
+  s_place_name = coordinate_row(left, "Name", [](lv_event_t*) {
+    settings_sheet_show_entry(SheetEntry::PlaceName);
+  });
+  {
+    // Latitude and longitude side by side, to leave room for the feed below.
+    lv_obj_t* line = row(left);
+    text(line, FONT_ROW, PUCK_COLOUR_TEXT, "Position");
+    lv_obj_t* pair = plain(line);
+    lv_obj_set_size(pair, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(pair, LV_FLEX_FLOW_ROW);
+    lv_obj_set_style_pad_column(pair, 8, LV_PART_MAIN);
+    for (int i = 0; i < 2; ++i) {
+      lv_obj_t* field = button(pair, "", COLOUR_CONTROL, PUCK_COLOUR_TEXT);
+      lv_obj_set_width(field, 168);
+      lv_obj_set_style_pad_ver(field, 10, LV_PART_MAIN);
+      if (i == 0) {
+        lv_obj_add_event_cb(field, [](lv_event_t*) { open_coordinate(true); }, LV_EVENT_CLICKED, nullptr);
+      } else {
+        lv_obj_add_event_cb(field, [](lv_event_t*) { open_coordinate(false); }, LV_EVENT_CLICKED, nullptr);
+      }
+      lv_obj_t* value = lv_obj_get_child(field, 0);
+      lv_obj_set_style_text_font(value, FONT_TEXT, LV_PART_MAIN);
+      (i == 0 ? s_lat_value : s_lon_value) = value;
+    }
+  }
   divider(left);
   caption(left, "FEED");
   static const char* FEEDS[] = {"adsb.fi", "adsb.lol", "Automatic", "Local", ""};
@@ -677,6 +728,30 @@ void data_build_page(lv_obj_t* tile) {
 void radar_set(const Settings& settings) {
   s_cfg = settings;
   refresh();
+}
+
+const char* data_place_name() {
+  return s_cfg.places[s_cfg.place].name;
+}
+
+bool data_set_place_name(const char* typed, char* error, size_t error_size) {
+  while (*typed == ' ') {
+    ++typed;
+  }
+  size_t length = strlen(typed);
+  while (length > 0 && typed[length - 1] == ' ') {
+    --length;
+  }
+  Place& place = s_cfg.places[s_cfg.place];
+  if (length >= sizeof(place.name)) {
+    snprintf(error, error_size, "Ten characters at most");
+    return false;
+  }
+  memcpy(place.name, typed, length);
+  place.name[length] = '\0';
+  save();
+  refresh();
+  return true;
 }
 
 const char* data_receiver() {

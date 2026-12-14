@@ -662,6 +662,10 @@ int shots(const char* dir) {
     sheet_bridge_push();
     settings_sheet_open(SheetPage::Data, false);
   }
+  settings_sheet_show_entry(SheetEntry::PlaceName);
+  shot(dir, "settings_place_name");
+  settings_sheet_close(false);
+  settings_sheet_open(SheetPage::Data, false);
   settings_sheet_show_picker();
   sim_backend_delay(1300);
   shot(dir, "settings_wifi_picker");
@@ -726,6 +730,13 @@ int main(int argc, char** argv) {
       return 2;
     }
   }
+
+  // The sample home is the first of the three places; a second shows the selector.
+  places_make_sane(s_settings);
+  snprintf(s_settings.places[1].name, sizeof s_settings.places[1].name, "Caravan");
+  s_settings.places[1].set = true;
+  s_settings.places[1].lat = 52.94;
+  s_settings.places[1].lon = 1.21;
 
   lv_init();
   if (!sim_backend_begin()) return 1;

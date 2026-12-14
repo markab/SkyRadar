@@ -179,6 +179,7 @@ struct SheetSound {
 enum class SheetEntry : uint8_t {
   DeviceName,
   Receiver,   // the address of the owner's own ADS-B receiver
+  PlaceName,  // what the place in use is called
 };
 
 // What the sheet asks its owner to do. Each is called on the LVGL thread and

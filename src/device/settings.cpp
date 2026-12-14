@@ -67,6 +67,19 @@ void each_field(Store& io, Settings& s) {
   io.flag("has_home", s.has_home);
   io.f64("home_lat", s.home_lat);
   io.f64("home_lon", s.home_lon);
+  // The three places. The home keys above stay, holding the one in use, so
+  // settings from before there were places still load.
+  static const char* const NAME[] = {"p0_name", "p1_name", "p2_name"};
+  static const char* const SET[] = {"p0_set", "p1_set", "p2_set"};
+  static const char* const LAT[] = {"p0_lat", "p1_lat", "p2_lat"};
+  static const char* const LON[] = {"p0_lon", "p1_lon", "p2_lon"};
+  for (uint8_t i = 0; i < kPlaceCount; ++i) {
+    io.text(NAME[i], s.places[i].name, sizeof(s.places[i].name));
+    io.flag(SET[i], s.places[i].set);
+    io.f64(LAT[i], s.places[i].lat);
+    io.f64(LON[i], s.places[i].lon);
+  }
+  io.u8("place", s.place);
   io.as_u8("feed", s.feed);
   io.u16("poll_s", s.poll_s);
   io.flag("routes_on", s.routes_on);
@@ -144,9 +157,7 @@ void make_sane(Settings& s) {
   if (s.poll_s < 2) {
     s.poll_s = 2;
   }
-  if (s.home_lat < -90 || s.home_lat > 90 || s.home_lon < -180 || s.home_lon > 180) {
-    s.has_home = false;
-  }
+  places_make_sane(s);
   if (s.max_ac < 10) {
     s.max_ac = 200;
   }

@@ -1,3 +1,4 @@
+#include "core/settings_model.h"
 #include "selftest.h"
 
 #include <math.h>
@@ -632,9 +633,56 @@ void test_format() {
   check(!strcmp(out, "0020"), "squawk keeps leading zeros");
 }
 
+void test_places() {
+  // Settings from before there were places: the home becomes the first place.
+  Settings old;
+  old.has_home = true;
+  old.home_lat = 52.1;
+  old.home_lon = 0.9;
+  places_make_sane(old);
+  check(old.place == 0 && old.places[0].set && old.places[0].lat == 52.1 && old.has_home,
+        "an old home becomes the first place");
+  check(!strcmp(place_label(old, 0), "Home") && !strcmp(place_label(old, 1), "Not set"),
+        "the first place is Home, an empty one is Not set");
+
+  // The places win over a stale home, and the one in use is what the radar reads.
+  Settings st;
+  st.has_home = true;
+  st.home_lat = 10;
+  st.home_lon = 10;
+  st.places[1].set = true;
+  st.places[1].lat = 52.94;
+  st.places[1].lon = 1.21;
+  st.place = 1;
+  places_make_sane(st);
+  check(st.has_home && st.home_lat == 52.94 && st.home_lon == 1.21 && !st.places[0].set,
+        "the place in use is the centre");
+  check(!strcmp(place_label(st, 1), "Place 2"), "a place with no name still has a label");
+
+  // Switching to a place that is not set leaves no centre; switching back restores it.
+  st.place = 2;
+  places_apply(st);
+  check(!st.has_home, "a place that is not set gives no centre");
+  st.home_lat = 57.5;
+  st.home_lon = -4.0;
+  st.has_home = true;
+  places_store(st);
+  st.place = 1;
+  places_apply(st);
+  check(st.home_lat == 52.94 && st.places[2].set && st.places[2].lat == 57.5,
+        "an edit is kept with its own place");
+
+  // Nonsense from flash is not a place.
+  st.places[2].lat = 400;
+  st.place = 9;
+  places_make_sane(st);
+  check(!st.places[2].set && st.place == 0 && !st.has_home, "a bad place and a bad choice are dropped");
+}
+
 }  // namespace
 
 int selftest_run() {
+  test_places();
   test_geo();
   test_parser();
   test_lookup();

@@ -156,6 +156,9 @@ void data_open_latitude();
 // False, with a reason, when what was typed cannot be used.
 const char* data_receiver();
 bool data_set_receiver(const char* typed, char* error, size_t error_size);
+// The same for the name of the place in use.
+const char* data_place_name();
+bool data_set_place_name(const char* typed, char* error, size_t error_size);
 
 // settings_sheet_licence.cpp: the licence and the credits.
 void licence_build_modal(lv_obj_t* root);

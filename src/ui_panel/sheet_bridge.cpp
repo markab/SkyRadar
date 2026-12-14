@@ -74,6 +74,10 @@ void on_settings(const Settings& from) {
   st.has_home = from.has_home;
   st.home_lat = from.home_lat;
   st.home_lon = from.home_lon;
+  for (uint8_t i = 0; i < kPlaceCount; ++i) {
+    st.places[i] = from.places[i];
+  }
+  st.place = from.place;
   st.feed = from.feed;
   st.poll_s = from.poll_s;
   for (size_t i = 0; i < sizeof(st.local_host); ++i) {

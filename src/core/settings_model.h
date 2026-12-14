@@ -22,6 +22,15 @@ enum SoundCue : uint8_t {
   kCueNewAircraft = 1 << 4,
 };
 
+// A named place the radar can be centred on. Three are kept; one is in use.
+struct Place {
+  char name[11] = "";          // ten characters at most
+  bool set = false;
+  double lat = 0;
+  double lon = 0;
+};
+constexpr uint8_t kPlaceCount = 3;
+
 struct Settings {
   // Display: the same keys and defaults as SigenStorPanel.
   uint8_t bright = 120;        // 0..255 in use
@@ -68,9 +77,13 @@ struct Settings {
   bool al_emerg = true;
 
   // Data.
+  // The place in use, copied out of places[place] by places_apply(): what the
+  // rest of the firmware reads as the centre of the radar.
   bool has_home = false;
   double home_lat = 0;
   double home_lon = 0;
+  Place places[kPlaceCount] = {{"Home", false, 0, 0}, {}, {}};
+  uint8_t place = 0;           // which of them is in use
   FeedChoice feed = FeedChoice::Automatic;
   uint16_t poll_s = 5;
   // The receiver's address for FeedChoice::Local: "adsbpi.lan:8080", or a
@@ -87,3 +100,51 @@ struct Settings {
 // The range steps the - and + buttons walk through.
 static constexpr uint16_t kRangeSteps[] = {5, 10, 25, 50, 100, 150, 250};
 static constexpr int kRangeStepCount = sizeof(kRangeSteps) / sizeof(kRangeSteps[0]);
+
+// The place in use, written back from the home fields after an edit.
+inline void places_store(Settings& s) {
+  Place& p = s.places[s.place < kPlaceCount ? s.place : 0];
+  p.set = s.has_home;
+  p.lat = s.home_lat;
+  p.lon = s.home_lon;
+}
+
+// Makes the home fields those of the place in use.
+inline void places_apply(Settings& s) {
+  if (s.place >= kPlaceCount) {
+    s.place = 0;
+  }
+  const Place& p = s.places[s.place];
+  s.has_home = p.set;
+  s.home_lat = p.set ? p.lat : 0;
+  s.home_lon = p.set ? p.lon : 0;
+}
+
+// Whatever was stored, three usable places. Settings saved before there were
+// places hold only a home: it becomes the first place.
+inline void places_make_sane(Settings& s) {
+  bool any = false;
+  for (Place& p : s.places) {
+    p.name[sizeof(p.name) - 1] = '\0';
+    if (p.lat < -90 || p.lat > 90 || p.lon < -180 || p.lon > 180) {
+      p.set = false;
+    }
+    any = any || p.set;
+  }
+  const bool home_ok = s.has_home && s.home_lat >= -90 && s.home_lat <= 90 &&
+                       s.home_lon >= -180 && s.home_lon <= 180;
+  if (!any && home_ok) {
+    s.place = 0;
+    s.places[0].set = true;
+    s.places[0].lat = s.home_lat;
+    s.places[0].lon = s.home_lon;
+  }
+  places_apply(s);
+}
+
+// What a place is called on the screen.
+inline const char* place_label(const Settings& s, uint8_t index) {
+  static const char* const UNNAMED[kPlaceCount] = {"Place 1", "Place 2", "Place 3"};
+  const Place& p = s.places[index < kPlaceCount ? index : 0];
+  return p.name[0] != '\0' ? p.name : p.set ? UNNAMED[index < kPlaceCount ? index : 0] : "Not set";
+}
