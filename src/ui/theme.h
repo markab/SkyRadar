@@ -32,7 +32,7 @@ static constexpr uint32_t kBase = 0x7A4E96;       // military airfields: the mil
 
 // Aircraft, by altitude. Low is amber, never red: red means an emergency.
 static constexpr uint32_t kAltGround = 0x8E8E93;
-static constexpr uint32_t kAltLow = 0xFF9F0A;     // below 5,000 ft
+static constexpr uint32_t kAltLow = 0xFF6A1F;     // below 5,000 ft
 static constexpr uint32_t kAltMid = 0xFFD60A;     // below 15,000 ft
 static constexpr uint32_t kAltHigh = 0x30D158;    // below 30,000 ft
 static constexpr uint32_t kAltCruise = 0x64D2FF;  // 30,000 ft and above
