@@ -141,16 +141,23 @@ void host_open_settings() {
   settings_sheet_open(settings_sheet_page(), true);
 }
 
-// The alert sounds obey "Alert while the screen is off"; the rest are plain.
+// Whether an alert may sound and light the screen now: in the overnight hours
+// and in an empty room that is the owner's choice, one switch for each.
+bool alerts_allowed_now() {
+  const Settings& settings = settings_get();
+  return (!in_overnight_window() || settings.al_quiet) && (!room_is_empty() || settings.al_empty);
+}
+
+// The alert sounds break the quiet where the owner allows; the rest are plain.
 void host_play_cue(uint8_t cue) {
   const bool alert = cue == kCueMilitary || cue == kCueEmergency;
-  sound_play(cue, alert && settings_get().al_quiet);
+  sound_play(cue, alert && alerts_allowed_now());
 }
 
 // An alert wants the screen. Overnight that is the owner's choice. (With the
 // screen off and that choice off, the feed is not read, so none arrives.)
 void host_wake_screen() {
-  if (in_overnight_window() && !settings_get().al_quiet) {
+  if (!alerts_allowed_now()) {
     return;
   }
   lv_disp_trig_activity(nullptr);
@@ -485,7 +492,7 @@ void apply_screen_schedule() {
 // read: unless the owner wants alerts then, which need it.
 void apply_feed_pause() {
   const Settings& settings = settings_get();
-  const bool alerts_wanted = settings.al_quiet && (settings.al_mil || settings.al_emerg);
+  const bool alerts_wanted = alerts_allowed_now() && (settings.al_mil || settings.al_emerg);
   const bool pause = display_asleep() && !alerts_wanted;
   static bool paused = false;
   if (pause == paused) {

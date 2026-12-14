@@ -61,6 +61,7 @@ void each_field(Store& io, Settings& s) {
   io.u8("al_rep_n", s.al_repeat_n);
   io.flag("al_wake", s.al_wake);
   io.flag("al_quiet", s.al_quiet);
+  io.flag("al_empty", s.al_empty);
   io.flag("al_emerg", s.al_emerg);
 
   io.flag("has_home", s.has_home);

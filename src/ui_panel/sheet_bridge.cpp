@@ -69,6 +69,7 @@ void on_settings(const Settings& from) {
   st.al_repeat_n = from.al_repeat_n;
   st.al_wake = from.al_wake;
   st.al_quiet = from.al_quiet;
+  st.al_empty = from.al_empty;
   st.al_emerg = from.al_emerg;
   st.has_home = from.has_home;
   st.home_lat = from.home_lat;

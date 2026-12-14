@@ -64,6 +64,7 @@ lv_obj_t* s_al_repeat = nullptr;
 lv_obj_t* s_al_times = nullptr;
 lv_obj_t* s_al_wake = nullptr;
 lv_obj_t* s_al_quiet = nullptr;
+lv_obj_t* s_al_empty = nullptr;
 lv_obj_t* s_al_emerg = nullptr;
 
 // Data.
@@ -93,6 +94,7 @@ const Flag FLAGS[] = {
     {&s_show_labels, &Settings::show_labels},   {&s_show_ground, &Settings::show_ground},
     {&s_mil_only, &Settings::mil_only},         {&s_al_mil, &Settings::al_mil},
     {&s_al_wake, &Settings::al_wake},           {&s_al_quiet, &Settings::al_quiet},
+    {&s_al_empty, &Settings::al_empty},
     {&s_al_emerg, &Settings::al_emerg},         {&s_routes, &Settings::routes_on},
     {&s_photos, &Settings::photos_on},
 };
@@ -213,6 +215,7 @@ void refresh() {
   // With neither alert on there is nothing to wake for.
   set_disabled(s_al_wake, !s_cfg.al_mil && !s_cfg.al_emerg);
   set_disabled(s_al_quiet, !s_cfg.al_mil && !s_cfg.al_emerg);
+  set_disabled(s_al_empty, !s_cfg.al_mil && !s_cfg.al_emerg);
 
   if (s_cfg.has_home) {
     format_coordinate(value, sizeof(value), s_cfg.home_lat, 'N', 'S');
@@ -609,9 +612,8 @@ void alerts_build_page(lv_obj_t* tile) {
   s_al_times = choice_row(left, "Times", TIMES, 400, on_times);
   divider(left);
   flag_row(left, "Wake the screen", &s_al_wake);
-  flag_row(left, "Alert while the screen is off", &s_al_quiet);
-  hint(left, "Off: with the screen off, overnight or in an empty room, nothing is "
-             "downloaded and nothing alerts.");
+  flag_row(left, "Alert in quiet hours", &s_al_quiet);
+  flag_row(left, "Alert in an empty room", &s_al_empty);
 
   lv_obj_t* right = card(body, 360, CARD_H);
   caption(right, "EMERGENCY SQUAWK");
@@ -620,6 +622,9 @@ void alerts_build_page(lv_obj_t* tile) {
   lv_label_set_text(detail(right, "7500"), "Hijack");
   lv_label_set_text(detail(right, "7600"), "Radio failure");
   lv_label_set_text(detail(right, "7700"), "Emergency");
+  spacer(right);
+  hint(right, "Quiet hours and empty room: when off, the screen stays dark then, nothing "
+              "alerts and nothing is downloaded.");
 }
 
 void data_build_page(lv_obj_t* tile) {
