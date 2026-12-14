@@ -47,8 +47,7 @@ when a military aircraft or an emergency comes into range.
 - **Follow** one flight on a moving map, from an aircraft on the radar or by searching
   for a callsign, flight number or registration anywhere in the world.
 - **Alerts** for military aircraft within a range you choose, and for emergency squawks,
-  with a red edge to the screen, the aircraft pinned to the head of the list, a sound and
-  the screen woken.
+  with the aircraft pinned to the head of the list, a sound and the screen woken.
 - **Your own receiver** as the source, if you run one, with the community feed standing in
   when it stops answering.
 - **Everything is set on the panel.** WiFi, home location and every option are entered on
@@ -336,10 +335,10 @@ file somewhere else, type the whole path, for example
 
 | Option | What it does |
 |---|---|
-| **Military aircraft: Alert when one is near** | A red edge to the screen, the aircraft pinned to the head of the list and the military sound when a military aircraft comes within the distance set by **Within**. Slide Within to the end for anywhere on the radar. |
+| **Military aircraft: Alert when one is near** | The alert distance ringed on the radar, the aircraft pinned to the head of the list and the military sound when a military aircraft comes within the distance set by **Within**. Slide Within to the end for anywhere on the radar. |
 | **Repeat** | Once for each aircraft, or again every 15 or 30 seconds, or 1 or 5 minutes, while it stays in range. |
 | **Times** | How many times it repeats: 1, 2, 3 or 5, or no limit. An aircraft that leaves and comes back starts afresh. |
-| **Emergency squawk: Alert when seen** | The same, with the squawk shown on its row, for an aircraft squawking 7500 (unlawful interference), 7600 (radio failure) or 7700 (general emergency), anywhere on the radar. |
+| **Emergency squawk: Alert when seen** | A red edge to the screen, the aircraft pinned to the head of the list with its squawk shown and the emergency sound, for an aircraft squawking 7500 (unlawful interference), 7600 (radio failure) or 7700 (general emergency), anywhere on the radar. |
 | **Wake the screen** | Light the screen for an alert when it is dimmed or off. |
 | **Alert in quiet hours** | Off: in the overnight hours nothing alerts, and the feed is not read at all, so nothing is downloaded. On: the feed is read through the night, and an alert sounds and wakes the screen. |
 | **Alert in an empty room** | The same choice for when the room sensor sees nobody and has turned the screen off. Reading starts again the moment the screen lights. |

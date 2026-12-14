@@ -841,7 +841,10 @@ void refresh_banner() {
     snprintf(message, sizeof message, "%s", s_note);
   }
 
-  const bool alerting = alert != nullptr;
+  // The red edge is for an emergency squawk alone. A military aircraft has its
+  // ring on the radar and its coloured row at the head of the list, and the
+  // edge only got in the way of the words beneath it.
+  const bool alerting = alert != nullptr && s_alerts->active_kind() == AlertKind::Emergency;
   if (!message[0]) {
     lv_obj_add_flag(s_banner, LV_OBJ_FLAG_HIDDEN);
   } else {
