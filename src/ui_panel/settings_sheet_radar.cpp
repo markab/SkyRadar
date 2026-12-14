@@ -17,7 +17,8 @@ namespace sheet_kit {
 
 namespace {
 
-constexpr uint32_t MAX_AIRCRAFT_STEPS[] = {25, 50, 100, 150, 200, 300, 500};
+// 0 at the end is no limit.
+constexpr uint32_t MAX_AIRCRAFT_STEPS[] = {25, 50, 100, 150, 200, 300, 0};
 // 0 at the end of the alert range is "anywhere on the radar".
 constexpr uint32_t ALERT_NM_STEPS[] = {5, 10, 15, 25, 50, 100, 0};
 constexpr uint16_t REPEAT_S[] = {0, 15, 30, 60, 300};
@@ -173,9 +174,19 @@ void refresh() {
   lv_label_set_text(s_alt_min, value);
   format_altitude(value, sizeof(value), s_cfg.alt_max_ft, "No limit");
   lv_label_set_text(s_alt_max, value);
-  const int most = nearest_step(MAX_AIRCRAFT_STEPS, s_cfg.max_ac);
+  // More than the last number offered is, to the slider, no limit.
+  int most = last_index(MAX_AIRCRAFT_STEPS);
+  for (int i = last_index(MAX_AIRCRAFT_STEPS) - 1; i >= 0 && s_cfg.max_ac != 0; --i) {
+    if (s_cfg.max_ac <= MAX_AIRCRAFT_STEPS[i]) {
+      most = i;
+    }
+  }
   set_slider(s_max_ac, most);
-  snprintf(value, sizeof(value), "%u", static_cast<unsigned>(MAX_AIRCRAFT_STEPS[most]));
+  if (MAX_AIRCRAFT_STEPS[most] == 0) {
+    snprintf(value, sizeof(value), "No limit");
+  } else {
+    snprintf(value, sizeof(value), "%u", static_cast<unsigned>(MAX_AIRCRAFT_STEPS[most]));
+  }
   lv_label_set_text(s_max_ac_value, value);
 
   for (const Flag& flag : FLAGS) {

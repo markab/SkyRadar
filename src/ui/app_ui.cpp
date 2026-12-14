@@ -348,7 +348,7 @@ void rebuild_rows() {
     if (ac.dist_nm > range || !passes_filters(ac)) continue;
     ++within;
     if (s_alerts->is_active(ac.hex)) continue;
-    if (static_cast<int>(s_rows.size()) < s_settings->max_ac) s_rows.push_back(ac.hex);
+    if (s_settings->max_ac == 0 || static_cast<int>(s_rows.size()) < s_settings->max_ac) s_rows.push_back(ac.hex);
   }
   while (s_row_objs.size() < s_rows.size()) {
     const size_t index = s_row_objs.size();
@@ -379,7 +379,7 @@ void rebuild_rows() {
   const lv_coord_t room = kPanelW - 24 - (24 + title_size.x + 12);
   if (sub_size.x > room && s_settings->has_home) snprintf(sub, sizeof sub, "within %s", range_text);
   // More in range than "Most aircraft" allows: say that the rest are left out.
-  if (within > s_settings->max_ac) snprintf(sub, sizeof sub, "nearest %u shown", static_cast<unsigned>(s_settings->max_ac));
+  if (s_settings->max_ac != 0 && within > s_settings->max_ac) snprintf(sub, sizeof sub, "nearest %u shown", static_cast<unsigned>(s_settings->max_ac));
   lv_obj_set_width(s_list_sub, room);
   lv_obj_set_x(s_list_sub, kPanelW - 24 - room);
   set_text(s_list_sub, sub);

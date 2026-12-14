@@ -244,7 +244,7 @@ an update, unless **Alert in quiet hours** is on (see [Alerts](#alerts)).
 | **Trails** | Off, short, medium or long. |
 | **Labels show** | The second line of each label: flight level or aircraft type. |
 | **Altitude** | Show only aircraft between two altitudes. |
-| **Most aircraft listed** | A ceiling on how many are drawn and listed, nearest first. |
+| **Most aircraft** | A ceiling on how many are drawn and listed, nearest first; the list header says when some are left out. Slide to the end for no limit. |
 | **Show** | Range rings, coastline, country borders, airports, labels, and aircraft on the ground. |
 | **Symbols by type** | Draw each aircraft as an outline of its kind in place of an arrowhead. |
 | **Military only** | Hide everything else. |

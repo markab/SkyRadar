@@ -723,7 +723,7 @@ void build_list() {
       if (st.mil_only && !ac.military) continue;
       if (st.alt_min_ft > 0 && !ac.on_ground && ac.alt_ft < st.alt_min_ft) continue;
       if (st.alt_max_ft > 0 && ac.alt_ft > st.alt_max_ft) continue;
-      if (shown >= st.max_ac) continue;
+      if (st.max_ac != 0 && shown >= st.max_ac) continue;
     }
     double fx, fy;
     proj.to_xy(ac.position_at(now), &fx, &fy);
