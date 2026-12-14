@@ -480,16 +480,19 @@ void apply_screen_schedule() {
     display_set_sleep(false);
     return;
   }
-  if (display_asleep()) {
-    return;
-  }
   // Overnight a touch buys a short look; an empty room goes dark only after
-  // the same quiet it took to call it empty.
+  // the same quiet it took to call it empty. The same test lights a screen
+  // that is off: a touch (or an alert, which counts as one) resets the quiet.
   const uint32_t hold_ms = overnight ? PUCK_SCREEN_WAKE_S * 1000u : empty_after_ms;
-  if (lv_disp_get_inactive_time(nullptr) < hold_ms) {
-    return;
+  const bool sleep = lv_disp_get_inactive_time(nullptr) >= hold_ms;
+  if (!sleep && display_asleep()) {
+    // The touch that lights the screen landed on glass nobody could read:
+    // it only wakes, and presses nothing.
+    for (lv_indev_t* indev = lv_indev_get_next(nullptr); indev != nullptr; indev = lv_indev_get_next(indev)) {
+      lv_indev_wait_release(indev);
+    }
   }
-  display_set_sleep(true);
+  display_set_sleep(sleep);
 }
 
 // With the screen off there is nobody to show aircraft to, so the feed is not
