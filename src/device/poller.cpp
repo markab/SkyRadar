@@ -285,9 +285,15 @@ bool poll_once(const Settings& settings, FeedPlan* plan) {
   xSemaphoreTake(s_lock, portMAX_DELAY);
   s_status.provider = provider;
   snprintf(s_status.last_error, sizeof(s_status.last_error), "%s", error);
-  if (ok) {
+  // A reading asked for before the radar moved is of the old place: the next
+  // one, already due, is the one to show.
+  const Settings current = settings_snapshot();
+  const bool moved = current.home_lat != settings.home_lat || current.home_lon != settings.home_lon;
+  if (ok && !moved) {
     s_fixes.swap(fixes);
     s_fixes_new = true;
+  }
+  if (ok) {
     s_status.ever_ok = true;
     s_status.last_ok_ms = millis();
     s_status.failures = 0;
@@ -455,6 +461,7 @@ void poll_task(void*) {
   uint32_t next_poll_ms = 0;
   uint32_t last_request_ms = 0;
   bool polled = false;
+  RainRequest rain_waiting;
 
   for (;;) {
     // Woken early by a lookup or by poller_wake(); otherwise a short nap.
@@ -508,10 +515,7 @@ void poll_task(void*) {
       photo_once(photo.hex, photo.box_w, photo.box_h, online);
     }
 
-    // Not with the screen dark: there is nobody to show it to.
-    if (rain.pending && online && !paused) {
-      rain_once(rain.plan);
-    }
+    if (rain.pending) rain_waiting = rain;
 
     if (wake) {
       next_poll_ms = millis();
@@ -568,6 +572,14 @@ void poll_task(void*) {
       last_request_ms = millis();
       poll_once(settings, &plan);
       next_poll_ms = last_request_ms + plan.wait_ms(settings);
+    }
+
+    // Rain comes after the aircraft, never before them: it is up to ten
+    // downloads, and a radar that has just moved should fill first. Not with
+    // the screen dark: there is nobody to show it to.
+    if (rain_waiting.pending && !paused) {
+      rain_waiting.pending = false;
+      if (online) rain_once(rain_waiting.plan);
     }
 
     // Update checks and installs are this task's too: one TLS session at a time.
@@ -639,6 +651,8 @@ void poller_wake() {
   }
   xSemaphoreTake(s_lock, portMAX_DELAY);
   s_wake = true;
+  // What is waiting to be collected was read for the old place or the old range.
+  s_fixes_new = false;
   xSemaphoreGive(s_lock);
   xTaskNotifyGive(s_task);
 }
