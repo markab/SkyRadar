@@ -500,6 +500,14 @@ void test_alerts() {
   Settings st;
   st.al_mil_nm = 25;
   AlertEngine engine;
+  std::vector<Aircraft> list;
+  Settings* using_settings = nullptr;
+  // Each poll brings fresh positions unless a test says otherwise.
+  bool fresh = true;
+  auto evaluate = [&](uint32_t now) {
+    if (fresh) for (Aircraft& ac : list) ac.fix_ms = now;
+    return engine.evaluate(list, *using_settings, now);
+  };
   auto make = [](uint32_t hex, float dist, bool mil, uint16_t squawk) {
     Aircraft ac;
     ac.hex = hex;
@@ -508,72 +516,85 @@ void test_alerts() {
     ac.squawk = squawk;
     return ac;
   };
-  std::vector<Aircraft> list = {make(1, 10, true, 1234), make(2, 5, false, 2000)};
-  AlertEvent e = engine.evaluate(list, st, 1000);
+  using_settings = &st;
+  list = {make(1, 10, true, 1234), make(2, 5, false, 2000)};
+  AlertEvent e = evaluate(1000);
   check(e.kind == AlertKind::Military && !e.sound, "first poll is a silent seed");
   check(engine.active_hex() == 1, "seeded aircraft is still shown as active");
 
   list = {make(1, 10, true, 1234), make(3, 30, true, 1234)};
-  e = engine.evaluate(list, st, 3000);
+  e = evaluate(3000);
   check(e.kind == AlertKind::None, "outside the distance: no alert");
   list[1].dist_nm = 24.5f;
-  e = engine.evaluate(list, st, 5000);
+  e = evaluate(5000);
   check(e.kind == AlertKind::Military && e.hex == 3 && e.sound, "crossing the distance alerts with sound");
-  e = engine.evaluate(list, st, 7000);
+  e = evaluate(7000);
   check(e.kind == AlertKind::None, "once per aircraft");
   list[1].dist_nm = 26.5f;
-  engine.evaluate(list, st, 9000);
+  evaluate(9000);
   list[1].dist_nm = 24.9f;
-  e = engine.evaluate(list, st, 11000);
+  e = evaluate(11000);
   check(e.kind == AlertKind::None, "hysteresis: 26.5 nm is not yet outside 25");
+  list[1].dist_nm = 26.5f;
+  evaluate(11500);
+  check(!engine.is_active(3), "the banner clears at the line, not the margin");
+  list[1].dist_nm = 24.9f;
+  e = evaluate(12000);
+  check(e.kind == AlertKind::None && engine.is_active(3), "back inside the line: shown again, without the sound");
+  fresh = false;
+  e = evaluate(12000 + 25000);
+  check(e.kind == AlertKind::None && engine.active_kind() == AlertKind::None, "a position 25 s old clears the banner");
+  fresh = true;
+  e = evaluate(12000 + 26000);
+  check(e.kind == AlertKind::None && engine.is_active(3), "reporting again: shown, without the sound");
   list[1].dist_nm = 28.0f;
-  engine.evaluate(list, st, 13000);
+  evaluate(13000);
   list[1].dist_nm = 24.0f;
-  e = engine.evaluate(list, st, 15000);
+  e = evaluate(15000);
   check(e.kind == AlertKind::Military && e.hex == 3, "left and came back: alerts again");
 
   st.al_repeat_s = 300;
-  e = engine.evaluate(list, st, 15000 + 4 * 60000);
+  e = evaluate(15000 + 4 * 60000);
   check(e.kind == AlertKind::None, "repeat: not before the interval");
-  e = engine.evaluate(list, st, 15000 + 5 * 60000 + 1000);
+  e = evaluate(15000 + 5 * 60000 + 1000);
   check(e.kind == AlertKind::Military, "repeat: after the interval");
   st.al_repeat_n = 2;
-  e = engine.evaluate(list, st, 15000 + 11 * 60000);
+  e = evaluate(15000 + 11 * 60000);
   check(e.kind == AlertKind::Military, "repeat: the second of two");
-  e = engine.evaluate(list, st, 15000 + 17 * 60000);
+  e = evaluate(15000 + 17 * 60000);
   check(e.kind == AlertKind::None, "repeat: no more than the number chosen");
   list[1].dist_nm = 28.0f;
-  engine.evaluate(list, st, 15000 + 18 * 60000);
+  evaluate(15000 + 18 * 60000);
   list[1].dist_nm = 24.0f;
-  e = engine.evaluate(list, st, 15000 + 19 * 60000);
+  e = evaluate(15000 + 19 * 60000);
   check(e.kind == AlertKind::Military, "repeat: a return alerts afresh");
-  e = engine.evaluate(list, st, 15000 + 25 * 60000);
+  e = evaluate(15000 + 25 * 60000);
   check(e.kind == AlertKind::Military, "repeat: and its repeats start again");
   st.al_repeat_n = 0;
-  for (int i = 0; i < 4; ++i) e = engine.evaluate(list, st, 15000 + (31 + 6 * i) * 60000);
+  for (int i = 0; i < 4; ++i) e = evaluate(15000 + (31 + 6 * i) * 60000);
   check(e.kind == AlertKind::Military, "repeat: no limit keeps going");
   st.al_repeat_s = 0;
   st.al_repeat_n = 3;
 
   list.push_back(make(4, 80, false, 7700));
-  e = engine.evaluate(list, st, 400000);
+  e = evaluate(400000);
   check(e.kind == AlertKind::Emergency && e.hex == 4 && e.sound, "emergency squawk anywhere, ahead of military");
   check(engine.active_kind() == AlertKind::Emergency, "emergency leads the banner");
-  e = engine.evaluate(list, st, 402000);
+  e = evaluate(402000);
   check(e.kind == AlertKind::None, "emergency once per code");
 
   st.al_mil = false;
   st.al_emerg = false;
-  engine.evaluate(list, st, 404000);
+  evaluate(404000);
   check(engine.active_hex() == 0, "switched off: nothing active");
 
   st.al_mil = true;
   st.al_mil_nm = 0;
   engine.reseed();
   list = {make(9, 200, true, 1234)};
-  engine.evaluate(list, st, 500000);
+  evaluate(500000);
   list.push_back(make(10, 240, true, 1234));
-  e = engine.evaluate(list, st, 502000);
+  e = evaluate(502000);
   check(e.kind == AlertKind::Military && e.hex == 10, "\"anywhere on the radar\"");
 }
 

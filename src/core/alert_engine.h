@@ -12,7 +12,9 @@
 //    is already there (a "seed"): a panel switched on beside an airbase should
 //    not go off at once.
 //  - Leaving needs 10 % more distance than entering, so an aircraft flying
-//    along the edge does not alert again and again.
+//    along the edge does not alert again and again. That margin is for the
+//    sound only: the banner and the red edge clear at the line, and when the
+//    aircraft's position is more than 20 s old.
 
 #pragma once
 
@@ -52,6 +54,7 @@ class AlertEngine {
   struct Memory {
     uint32_t hex;
     bool mil_inside;
+    bool mil_shown;        // inside the line itself, with a fresh position
     uint32_t mil_last_ms;
     uint8_t mil_repeats;   // repeats already given for this visit
     uint16_t emerg_code;   // the code already alerted for, 0 if none

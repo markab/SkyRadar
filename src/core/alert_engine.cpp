@@ -5,18 +5,19 @@
 namespace {
 constexpr uint32_t kForgetMs = 20 * 60 * 1000;  // re-arm after 20 minutes unseen
 constexpr float kLeaveFactor = 1.10f;
+constexpr uint32_t kStaleMs = 20 * 1000;        // a position this old is no longer where it is
 }  // namespace
 
 AlertEngine::Memory* AlertEngine::remember(uint32_t hex, uint32_t now_ms) {
   for (Memory& m : memory_)
     if (m.hex == hex) { m.seen_ms = now_ms; return &m; }
-  memory_.push_back({hex, false, 0, 0, 0, now_ms});
+  memory_.push_back({hex, false, false, 0, 0, 0, now_ms});
   return &memory_.back();
 }
 
 bool AlertEngine::is_active(uint32_t hex) const {
   for (const Memory& m : memory_)
-    if (m.hex == hex) return m.mil_inside || m.emerg_code != 0;
+    if (m.hex == hex) return (m.mil_inside && m.mil_shown) || m.emerg_code != 0;
   return false;
 }
 
@@ -56,9 +57,14 @@ AlertEvent AlertEngine::evaluate(const std::vector<Aircraft>& aircraft, const Se
           // Nearest first when several arrive in one poll.
           if (military.kind == AlertKind::None) military = {AlertKind::Military, ac.hex, !seed};
         }
-        if (ac.dist_nm < active_mil_dist) { active_mil_dist = ac.dist_nm; active_mil = ac.hex; }
+        // What is shown clears at the line itself, and when the aircraft has
+        // stopped reporting: the margin and the memory are only there to stop
+        // it sounding again.
+        const bool shown = ac.dist_nm <= limit && now_ms - ac.fix_ms <= kStaleMs;
+        if (shown && ac.dist_nm < active_mil_dist) { active_mil_dist = ac.dist_nm; active_mil = ac.hex; }
       }
       m->mil_inside = inside;
+      m->mil_shown = inside && ac.dist_nm <= limit && now_ms - ac.fix_ms <= kStaleMs;
     } else {
       m->mil_inside = false;
     }
