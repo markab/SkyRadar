@@ -947,15 +947,15 @@ void build(lv_obj_t* screen) {
 
   // Scope chrome. Each piece sits on a black backing so the map does not run
   // through its text.
-  // The feed's state sits in the bottom left corner, inside the alert edge.
-  s_feed_dot = plain(screen, 36, 557, 8, 8);
+  // The feed's state sits tight in the bottom left corner, in small type.
+  s_feed_dot = plain(screen, 10, 566, 8, 8);
   lv_obj_set_style_radius(s_feed_dot, LV_RADIUS_CIRCLE, 0);
   lv_obj_set_style_bg_opa(s_feed_dot, LV_OPA_COVER, 0);
-  s_feed_label = text(screen, 52, 550, 18, theme::kMuted);
-  s_scope_note = text(screen, 52, 526, 18, theme::kMuted);
+  s_feed_label = text(screen, 24, 561, 14, theme::kMuted);
+  s_scope_note = text(screen, 24, 543, 14, theme::kMuted);
   // RainViewer asks for its name beside its data.
   // The same size and backing as the feed line above it.
-  s_rain_note = text(screen, 52, 574, 18, theme::kMuted);
+  s_rain_note = text(screen, 24, 579, 14, theme::kMuted);
   for (lv_obj_t* l : {s_feed_label, s_scope_note, s_rain_note}) {
     lv_obj_set_style_bg_color(l, theme::colour(theme::kBg), 0);
     lv_obj_set_style_bg_opa(l, LV_OPA_COVER, 0);
@@ -985,7 +985,7 @@ void build(lv_obj_t* screen) {
   s_list_title = text(s_list_page, 24, 70, 32, theme::kText);
   s_list_sub = text(s_list_page, 24, 106, 14, theme::kMuted);
   hairline(s_list_page, 0, 128, kPanelW);
-  s_list_box = plain(s_list_page, 0, 129, kPanelW, 427);
+  s_list_box = plain(s_list_page, 0, 129, kPanelW, 471);
   lv_obj_add_flag(s_list_box, LV_OBJ_FLAG_SCROLLABLE);
   lv_obj_set_scroll_dir(s_list_box, LV_DIR_VER);
   lv_obj_set_scrollbar_mode(s_list_box, LV_SCROLLBAR_MODE_ACTIVE);
@@ -1149,10 +1149,11 @@ void build(lv_obj_t* screen) {
   lv_obj_align(s_banner_label, LV_ALIGN_LEFT_MID, 0, 0);
   lv_obj_add_flag(s_banner, LV_OBJ_FLAG_HIDDEN);
 
-  s_edge = plain(screen, 12, 12, 1000, 576);
+  // On the very edge of the glass, outside the status lines in the corner.
+  s_edge = plain(screen, 0, 0, 1024, 600);
   lv_obj_set_style_border_color(s_edge, theme::colour(theme::kAlarm), 0);
-  lv_obj_set_style_border_width(s_edge, 8, 0);
-  lv_obj_set_style_radius(s_edge, 36, 0);
+  lv_obj_set_style_border_width(s_edge, 6, 0);
+  lv_obj_set_style_radius(s_edge, 20, 0);
   // Only a frame to look at. An object takes touches unless told not to, and
   // this one lies over the whole screen: while an alert was up it swallowed
   // every tap, the banner's and the range buttons' included.
