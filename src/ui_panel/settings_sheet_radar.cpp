@@ -627,10 +627,10 @@ void radar_build_page(lv_obj_t* tile) {
   lv_obj_t* right = card(body, 360, CARD_H);
   lv_obj_set_style_pad_row(right, 9, LV_PART_MAIN);
   caption(right, "SHOW");
-  flag_row(right, "Range rings", &s_show_rings);
   static const char* MAPS[] = {"Off", "Lines", "Colour", ""};
   s_map = choice_row(right, "Map", MAPS, 230, on_map);
   lv_obj_set_height(s_map, 40);
+  flag_row(right, "Range rings", &s_show_rings);
   flag_row(right, "Labels", &s_show_labels);
   flag_row(right, "Symbols by type", &s_symbols);
   flag_row(right, "On the ground", &s_show_ground);
