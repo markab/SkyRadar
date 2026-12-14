@@ -638,7 +638,6 @@ void radar_build_page(lv_obj_t* tile) {
   flag_row(right, "Symbols by type", &s_symbols);
   flag_row(right, "On the ground", &s_show_ground);
   flag_row(right, "Airports", &s_show_airports);
-  divider(right);
   flag_row(right, "Military airfields", &s_show_bases);
 }
 
