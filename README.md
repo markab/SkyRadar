@@ -249,8 +249,9 @@ an update, unless alerts are allowed then (see [Alerts](#alerts)).
 | **Labels show** | The second line of each label: flight level or aircraft type. |
 | **Altitude** | Show only aircraft between two altitudes. |
 | **Most aircraft** | A ceiling on how many are drawn and listed, nearest first, up to 500. When it is leaving some out, the list header says so ("nearest 200 shown"). |
-| **Show** | Range rings, coastline, country borders, airports, labels, and aircraft on the ground. |
+| **Show** | Range rings, coast and borders, labels, aircraft on the ground, and airports. |
 | **Symbols by type** | Draw each aircraft as an outline of its kind in place of an arrowhead. |
+| **Military airfields** | Mark military airfields on the radar. |
 | **Military only** | Hide everything else. |
 
 ### Alerts

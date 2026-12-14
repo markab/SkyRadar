@@ -616,12 +616,12 @@ void radar_build_page(lv_obj_t* tile) {
   caption(right, "SHOW");
   flag_row(right, "Range rings", &s_show_rings);
   flag_row(right, "Coast and borders", &s_show_coast);
-  flag_row(right, "Airports", &s_show_airports);
-  flag_row(right, "Military airfields", &s_show_bases);
   flag_row(right, "Labels", &s_show_labels);
-  flag_row(right, "On the ground", &s_show_ground);
-  divider(right);
   flag_row(right, "Symbols by type", &s_symbols);
+  flag_row(right, "On the ground", &s_show_ground);
+  flag_row(right, "Airports", &s_show_airports);
+  divider(right);
+  flag_row(right, "Military airfields", &s_show_bases);
   flag_row(right, "Military only", &s_mil_only);
 }
 
