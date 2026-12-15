@@ -561,9 +561,11 @@ void test_alerts() {
   check(e.kind == AlertKind::None && engine.is_active(3), "back inside the line: shown again, without the sound");
   fresh = false;
   e = evaluate(12000 + 25000);
-  check(e.kind == AlertKind::None && engine.active_kind() == AlertKind::None, "a position 25 s old clears the banner");
+  check(e.kind == AlertKind::None && engine.is_active(3), "a position 25 s old is still shown: patchy is not gone");
+  e = evaluate(12000 + 50000);
+  check(e.kind == AlertKind::None && engine.active_kind() == AlertKind::None, "a position 50 s old clears the banner");
   fresh = true;
-  e = evaluate(12000 + 26000);
+  e = evaluate(12000 + 51000);
   check(e.kind == AlertKind::None && engine.is_active(3), "reporting again: shown, without the sound");
   list[1].dist_nm = 28.0f;
   evaluate(13000);
@@ -591,6 +593,15 @@ void test_alerts() {
   st.al_repeat_n = 0;
   for (int i = 0; i < 4; ++i) e = evaluate(15000 + (31 + 6 * i) * 60000);
   check(e.kind == AlertKind::Military, "repeat: no limit keeps going");
+  // Not heard from for a while: nothing is shown, so nothing sounds, however
+  // many repeats fall due. Heard again, the repeat that was owed comes.
+  fresh = false;
+  bool sounded = false;
+  for (int i = 4; i < 7; ++i) sounded |= evaluate(15000 + (31 + 6 * i) * 60000).kind != AlertKind::None;
+  check(!sounded && !engine.is_active(3), "repeat: silent while the position is stale and nothing is shown");
+  fresh = true;
+  e = evaluate(15000 + (31 + 6 * 7) * 60000);
+  check(e.kind == AlertKind::Military && engine.is_active(3), "repeat: heard again, shown and sounded together");
   st.al_repeat_s = 0;
   st.al_repeat_n = 3;
 

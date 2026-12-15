@@ -5,7 +5,10 @@
 namespace {
 constexpr uint32_t kForgetMs = 20 * 60 * 1000;  // re-arm after 20 minutes unseen
 constexpr float kLeaveFactor = 1.10f;
-constexpr uint32_t kStaleMs = 20 * 1000;        // a position this old is no longer where it is
+// A position this old is no longer where the aircraft is. Not too short:
+// low military aircraft are often heard in patches, and about one in twenty
+// has a position over 20 s old at any moment.
+constexpr uint32_t kStaleMs = 45 * 1000;
 }  // namespace
 
 AlertEngine::Memory* AlertEngine::remember(uint32_t hex, uint32_t now_ms) {
@@ -46,10 +49,14 @@ AlertEvent AlertEngine::evaluate(const std::vector<Aircraft>& aircraft, const Se
 
     if (watch_mil) {
       const float limit = settings.al_mil_nm == 0 ? 1e9f : static_cast<float>(settings.al_mil_nm);
-      const bool inside = m->mil_inside ? ac.dist_nm <= limit * kLeaveFactor : ac.dist_nm <= limit;
+      // What is heard and what is seen go together: an aircraft whose position
+      // has gone stale is not drawn as an alert, so it does not sound as one
+      // either. It may still arrive, or repeat, when it is heard from again.
+      const bool fresh = now_ms - ac.fix_ms <= kStaleMs;
+      const bool inside = m->mil_inside ? ac.dist_nm <= limit * kLeaveFactor : (fresh && ac.dist_nm <= limit);
       if (inside) {
         const bool more = settings.al_repeat_n == 0 || m->mil_repeats < settings.al_repeat_n;
-        const bool repeat_due = settings.al_repeat_s > 0 && m->mil_inside && more &&
+        const bool repeat_due = fresh && settings.al_repeat_s > 0 && m->mil_inside && more &&
                                 now_ms - m->mil_last_ms >= settings.al_repeat_s * 1000u;
         if (!m->mil_inside || repeat_due) {
           m->mil_last_ms = now_ms;
@@ -60,11 +67,11 @@ AlertEvent AlertEngine::evaluate(const std::vector<Aircraft>& aircraft, const Se
         // What is shown clears at the line itself, and when the aircraft has
         // stopped reporting: the margin and the memory are only there to stop
         // it sounding again.
-        const bool shown = ac.dist_nm <= limit && now_ms - ac.fix_ms <= kStaleMs;
+        const bool shown = ac.dist_nm <= limit && fresh;
         if (shown && ac.dist_nm < active_mil_dist) { active_mil_dist = ac.dist_nm; active_mil = ac.hex; }
       }
       m->mil_inside = inside;
-      m->mil_shown = inside && ac.dist_nm <= limit && now_ms - ac.fix_ms <= kStaleMs;
+      m->mil_shown = inside && ac.dist_nm <= limit && fresh;
     } else {
       m->mil_inside = false;
     }
