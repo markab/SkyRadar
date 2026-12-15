@@ -61,7 +61,7 @@ void test_parser() {
   const char* body =
       "{\"now\":1765500000123,\"total\":4,\"ac\":["
       "{\"hex\":\"400a17\",\"flight\":\"BAW117  \",\"r\":\"G-VIIX\",\"t\":\"B772\",\"alt_baro\":11200,"
-      "\"gs\":312.4,\"track\":275.1,\"baro_rate\":2112,\"squawk\":\"2241\",\"lat\":51.5,\"lon\":-0.9,\"seen_pos\":0.4},"
+      "\"gs\":312.4,\"track\":275.1,\"baro_rate\":2112,\"nav_altitude_mcp\":14016,\"squawk\":\"2241\",\"lat\":51.5,\"lon\":-0.9,\"seen_pos\":0.4},"
       "{\"hex\":\"4cac55\",\"flight\":\"EZY804  \",\"alt_baro\":\"ground\",\"gs\":0,\"lat\":51.15,\"lon\":-0.18},"
       "{\"hex\":\"~43c6f1\",\"flight\":\"RRR4521 \",\"t\":\"A400\",\"alt_baro\":9000,\"dbFlags\":1,\"squawk\":\"7700\","
       "\"true_heading\":135,\"lat\":51.7,\"lon\":-1.3},"
@@ -74,6 +74,8 @@ void test_parser() {
   if (out.size() == 3) {
     check(out[0].hex == 0x400A17 && !strcmp(out[0].flight, "BAW117") && !strcmp(out[0].reg, "G-VIIX"), "callsign trimmed");
     check(out[0].alt_ft == 11200 && out[0].squawk == 2241 && close_to(out[0].vs, 2112, 1), "numbers read");
+    check(out[0].sel_alt_ft == 14000, "selected altitude, sent in 32 ft steps, to the nearest hundred");
+    check(out[1].sel_alt_ft == kAltUnknown, "no selected altitude where none is sent");
     check(out[1].on_ground && out[1].alt_ft == 0, "alt_baro \"ground\"");
     check(out[2].military && out[2].hex == 0x43C6F1 && out[2].squawk == 7700, "military flag, ~hex, squawk");
     check(close_to(out[2].track, 135, 0.01), "true_heading stands in for track");

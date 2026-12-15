@@ -24,6 +24,7 @@ struct AircraftFix {
   double lat = 0, lon = 0;
   bool has_pos = false;
   int32_t alt_ft = kAltUnknown;
+  int32_t sel_alt_ft = kAltUnknown;   // the altitude dialled into the autopilot ("nav_altitude_mcp"), where sent
   bool on_ground = false;
   float track = -1;       // degrees true, -1 unknown
   float gs = -1;          // knots, -1 unknown

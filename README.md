@@ -89,7 +89,10 @@ flight level or the aircraft type. Both are under Settings, Radar.
 <p align="center"><img src="docs/img/sim-detail.png" width="720" alt="The details of one aircraft, with its photograph"></p>
 
 Operator, type, registration and route, then altitude, speed, climb or descent, heading,
-squawk, and distance and bearing from home. The route and the airframe's details come
+squawk, and distance and bearing from home. Under the route, for an aircraft that
+sends it, is where it is going next: "Climbing to 16,000 ft" is the altitude its crew has
+dialled into the autopilot, which is usually the level it has been cleared to. About half of
+aircraft send this, mostly airliners and business jets. The route and the airframe's details come
 from adsbdb. The photograph comes from planespotters.net and carries its photographer's
 credit; **tap the photograph** for a QR code that opens its page on planespotters.net.
 

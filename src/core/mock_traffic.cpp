@@ -92,6 +92,9 @@ void mock_traffic(geo::LatLon home, double elapsed_s, const MockOptions& options
     fix.gs = c.gs;
     fix.vs = (alt == 1500 || alt == 39000) ? 0 : c.vs;
     fix.squawk = c.squawk;
+    // Airliners say where they are going next; light aircraft do not.
+    if (!c.ground && c.gs > 200)
+      fix.sel_alt_ft = fix.vs > 0 ? (alt / 4000 + 1) * 4000 : fix.vs < 0 ? (alt > 4000 ? (alt - 1000) / 3000 * 3000 : 3000) : (alt + 50) / 100 * 100;
     fix.military = c.military;
     fix.seen_pos = 0.3f;
     if (options.emergency && c.hex == 0x471DB8) fix.squawk = 7700;

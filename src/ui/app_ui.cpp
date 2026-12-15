@@ -112,6 +112,7 @@ lv_obj_t *s_f_stats, *s_f_bar, *s_f_fill, *s_f_from, *s_f_to, *s_f_status, *s_f_
 lv_obj_t *s_d_track, *s_d_follow;
 lv_obj_t *s_f_val[6], *s_f_unit[6];
 lv_obj_t *s_search, *s_search_text, *s_search_hint;
+lv_obj_t* s_d_going;
 lv_obj_t *s_f_more, *s_f_stop_text, *s_f_stop, *s_f_view;
 
 // ---------------------------------------------------------------- helpers ---
@@ -493,6 +494,17 @@ void refresh_detail() {
     lv_obj_set_style_max_width(s_d_photo_credit, box_w - 16, 0);
   }
   fill_grid(*ac, s_d_val, s_d_unit);
+  // Where it is going next, for an aircraft that says: the altitude dialled
+  // into its autopilot, which is usually the level it has been cleared to.
+  char going[64] = "";
+  if (!ac->on_ground && ac->alt_ft != kAltUnknown && ac->sel_alt_ft != kAltUnknown) {
+    char to[16];
+    fmt::thousands(s_settings->units == Units::Metric ? lround(ac->sel_alt_ft * 0.3048 / 10.0) * 10 : ac->sel_alt_ft, to, sizeof to);
+    const long gap = ac->sel_alt_ft - ac->alt_ft;
+    snprintf(going, sizeof going, "#8E8E93 %s# %s %s", gap >= 300 ? "Climbing to" : gap <= -300 ? "Descending to" : "Level at",
+             to, fmt::altitude_unit(s_settings->units));
+  }
+  set_text(s_d_going, going);
 }
 
 void refresh_tracking() {
@@ -1032,13 +1044,15 @@ void build(lv_obj_t* screen) {
   lv_label_set_long_mode(s_d_photo_credit, LV_LABEL_LONG_DOT);
   lv_obj_align(s_d_photo_credit, LV_ALIGN_BOTTOM_RIGHT, -8, -8);
   lv_obj_add_flag(s_d_photo_credit, LV_OBJ_FLAG_HIDDEN);
-  s_d_type_name = text(s_detail_page, 24, 300, 24, theme::kText);
+  s_d_type_name = text(s_detail_page, 24, 294, 24, theme::kText);
   lv_obj_set_width(s_d_type_name, 376);
   lv_label_set_long_mode(s_d_type_name, LV_LABEL_LONG_DOT);
-  s_d_route = text(s_detail_page, 24, 332, 20, theme::kText);
+  s_d_route = text(s_detail_page, 24, 322, 20, theme::kText);
   lv_label_set_recolor(s_d_route, true);
   lv_obj_set_width(s_d_route, 376);
   lv_label_set_long_mode(s_d_route, LV_LABEL_LONG_DOT);
+  s_d_going = text(s_detail_page, 24, 347, 14, theme::kText);
+  lv_label_set_recolor(s_d_going, true);
   hairline(s_detail_page, 24, 366, 376);
   build_grid(s_detail_page, 376, s_d_val, s_d_unit);
   // Track keeps the radar on home and shows this aircraft alone; Follow moves

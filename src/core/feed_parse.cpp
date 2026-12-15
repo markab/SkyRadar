@@ -64,7 +64,7 @@ FeedParseResult feed_parse(const char* body, size_t length, std::vector<Aircraft
     JsonObject f = filter[key][0].to<JsonObject>();
     for (const char* field : {"hex", "flight", "r", "t", "desc", "category", "lat", "lon", "alt_baro", "alt_geom",
                               "track", "true_heading", "calc_track", "gs", "baro_rate", "geom_rate", "squawk",
-                              "dbFlags", "seen_pos"})
+                              "dbFlags", "seen_pos", "nav_altitude_mcp"})
       f[field] = true;
   }
 
@@ -114,6 +114,9 @@ FeedParseResult feed_parse(const char* body, size_t length, std::vector<Aircraft
     // A receiver that has not heard the heading works one out from the positions.
     else if (entry["calc_track"].is<double>()) fix.track = entry["calc_track"];
     if (entry["gs"].is<double>()) fix.gs = entry["gs"];
+    // Sent in steps of 32 ft: 14,000 arrives as 14,016.
+    if (entry["nav_altitude_mcp"].is<double>())
+      fix.sel_alt_ft = static_cast<int32_t>(lround(entry["nav_altitude_mcp"].as<double>() / 100.0)) * 100;
     if (entry["baro_rate"].is<double>()) fix.vs = entry["baro_rate"];
     else if (entry["geom_rate"].is<double>()) fix.vs = entry["geom_rate"];
 
