@@ -117,12 +117,18 @@ Cosmetic; costs nothing once S1 is being done, but moves things people have lear
 Each step is a commit on `dev`. A release is a separate decision; given a new page and a new
 view, 0.2.0 would be a fair number for it.
 
-## Decisions wanted
+## Decisions made (15 December 2026)
 
-| Ref | Question | Recommendation |
+| Ref | Question | Decided |
 |---|---|---|
-| D1 | F2: Route as an extra zoom step, or as a button? | Extra zoom step |
-| D2 | F3: default for Follow opens at? | Aircraft |
-| D3 | S1: name of the second page? | View |
-| D4 | S2: move Time zone to Display? | Yes |
-| D5 | S3: reorder the tabs? | Leave the order, add View after Radar |
+| D1 | F2: Route as an extra zoom step, or as a button? | **A button** on the Follow page. **+** and **−** work as now. |
+| D2 | F3: default for Follow opens at? | **Aircraft** (the plane in the middle) |
+| D3 | S1: name of the second page? | **View** |
+| D4 | S2: move Time zone to Display? | **Yes** |
+| D5 | S3: reorder the tabs? | **No.** Display, Sound, Radar, View, Alerts, WiFi, Data, Device |
+
+D1 went against the recommendation above, so F2 changes: there is no "Route" step on the zoom
+ladder. The Follow page gains a **Route** button beside Stop following and Details; tapping it
+shows the whole route, and tapping it again (it then reads **Aircraft**) returns to the plane in
+the middle at the zoom it had. The button is not shown when the route is not known. The foot of
+the Follow page has to be laid out again for three buttons; that goes in the mocks.
