@@ -99,3 +99,4 @@ bool app_ui_following();
 // the scope's + and - buttons.
 void app_ui_search_key(const char* key);
 void app_ui_step_range(int direction);
+void app_ui_follow_route_view(bool on);   // the whole route, or the aircraft in the middle

@@ -41,6 +41,7 @@ bool s_built = false;
 lv_obj_t* s_range = nullptr;
 lv_obj_t* s_range_value = nullptr;
 lv_obj_t* s_units = nullptr;
+lv_obj_t* s_follow_view = nullptr;
 lv_obj_t* s_trails = nullptr;
 lv_obj_t* s_label_line = nullptr;
 lv_obj_t* s_alt_min = nullptr;
@@ -176,6 +177,7 @@ void refresh() {
   snprintf(value, sizeof(value), "%u nm", static_cast<unsigned>(kRangeSteps[range]));
   lv_label_set_text(s_range_value, value);
   lv_btnmatrix_set_btn_ctrl(s_units, static_cast<uint16_t>(s_cfg.units), LV_BTNMATRIX_CTRL_CHECKED);
+  lv_btnmatrix_set_btn_ctrl(s_follow_view, s_cfg.follow_route ? 1 : 0, LV_BTNMATRIX_CTRL_CHECKED);
   lv_btnmatrix_set_btn_ctrl(s_map, !s_cfg.show_coast ? 0 : s_cfg.map_fill ? 2 : 1,
                             LV_BTNMATRIX_CTRL_CHECKED);
   lv_btnmatrix_set_btn_ctrl(s_trails, static_cast<uint16_t>(s_cfg.trails),
@@ -311,6 +313,15 @@ void on_map(lv_event_t* /*event*/) {
   s_cfg.show_coast = picked != 0;
   s_cfg.show_borders = s_cfg.show_coast;
   s_cfg.map_fill = picked == 2;
+  save();
+}
+
+void on_follow_view(lv_event_t* /*event*/) {
+  const uint16_t picked = lv_btnmatrix_get_selected_btn(s_follow_view);
+  if (picked > 1) {
+    return;
+  }
+  s_cfg.follow_route = picked == 1;
   save();
 }
 
@@ -600,16 +611,40 @@ lv_obj_t* detail(lv_obj_t* parent, const char* name) {
 void radar_build_page(lv_obj_t* tile) {
   lv_obj_t* body = page_body(tile);
 
+  // What the radar draws: the aircraft on the left, the map under them on the right.
   lv_obj_t* left = card(body, 560, CARD_H);
-  lv_obj_set_style_pad_row(left, 5, LV_PART_MAIN);
+  lv_obj_set_style_pad_row(left, 10, LV_PART_MAIN);
+  caption(left, "AIRCRAFT");
+  flag_row(left, "Labels", &s_show_labels);
+  static const char* LABEL_LINES[] = {"Flight level", "Aircraft type", ""};
+  s_label_line = choice_row(left, "Labels show", LABEL_LINES, 330, on_label_line);
+  flag_row(left, "Symbols by type", &s_symbols);
+  static const char* TRAILS[] = {"Off", "Short", "Medium", "Long", ""};
+  s_trails = choice_row(left, "Trails", TRAILS, 330, on_trails);
+  flag_row(left, "On the ground", &s_show_ground);
+
+  lv_obj_t* right = card(body, 360, CARD_H);
+  lv_obj_set_style_pad_row(right, 10, LV_PART_MAIN);
+  caption(right, "MAP");
+  static const char* MAPS[] = {"Off", "Lines", "Colour", ""};
+  s_map = choice_row(right, "Map", MAPS, 230, on_map);
+  lv_obj_set_height(s_map, 40);
+  flag_row(right, "Rain", &s_show_rain);
+  flag_row(right, "Range rings", &s_show_rings);
+  flag_row(right, "Airports", &s_show_airports);
+  flag_row(right, "Military airfields", &s_show_bases);
+}
+
+void view_build_page(lv_obj_t* tile) {
+  lv_obj_t* body = page_body(tile);
+
+  // How far the radar looks and which aircraft it shows; and Follow's own view.
+  lv_obj_t* left = card(body, 560, CARD_H);
+  lv_obj_set_style_pad_row(left, 10, LV_PART_MAIN);
   caption(left, "SCOPE");
   s_range = side_slider(left, "Range at start", kRangeStepCount - 1, 200, &s_range_value, on_range);
   static const char* UNITS[] = {"Aviation", "Metric", "Imperial", ""};
   s_units = choice_row(left, "Units", UNITS, 330, on_units);
-  static const char* TRAILS[] = {"Off", "Short", "Medium", "Long", ""};
-  s_trails = choice_row(left, "Trails", TRAILS, 330, on_trails);
-  static const char* LABEL_LINES[] = {"Flight level", "Aircraft type", ""};
-  s_label_line = choice_row(left, "Labels show", LABEL_LINES, 330, on_label_line);
   divider(left);
   caption(left, "FILTERS");
   lv_obj_t* altitude = row(left);
@@ -627,18 +662,19 @@ void radar_build_page(lv_obj_t* tile) {
   flag_row(left, "Military only", &s_mil_only);
 
   lv_obj_t* right = card(body, 360, CARD_H);
-  lv_obj_set_style_pad_row(right, 9, LV_PART_MAIN);
-  caption(right, "SHOW");
-  static const char* MAPS[] = {"Off", "Lines", "Colour", ""};
-  s_map = choice_row(right, "Map", MAPS, 230, on_map);
-  lv_obj_set_height(s_map, 40);
-  flag_row(right, "Rain", &s_show_rain);
-  flag_row(right, "Range rings", &s_show_rings);
-  flag_row(right, "Labels", &s_show_labels);
-  flag_row(right, "Symbols by type", &s_symbols);
-  flag_row(right, "On the ground", &s_show_ground);
-  flag_row(right, "Airports", &s_show_airports);
-  flag_row(right, "Military airfields", &s_show_bases);
+  lv_obj_set_style_pad_row(right, 10, LV_PART_MAIN);
+  caption(right, "FOLLOW");
+  static const char* OPENS[] = {"Aircraft", "Route", ""};
+  s_follow_view = choice_row(right, "Opens at", OPENS, 190, on_follow_view);
+  lv_obj_set_height(s_follow_view, 40);
+  hint(right, "Aircraft keeps the plane in the middle. Route shows the whole flight, when "
+              "its route is known.");
+}
+
+// On the Display page, beside the overnight hours it sets the clock for.
+void time_zone_build(lv_obj_t* parent) {
+  caption(parent, "TIME ZONE");
+  s_tz_value = stepper(parent, 208, on_time_zone, -1, 1);
 }
 
 void alerts_build_page(lv_obj_t* tile) {
@@ -734,8 +770,6 @@ void data_build_page(lv_obj_t* tile) {
   caption(more, "LOOKUPS");
   flag_row(more, "Routes", &s_routes);
   flag_row(more, "Photographs", &s_photos);
-  caption(more, "TIME ZONE");
-  s_tz_value = stepper(more, 208, on_time_zone, -1, 1);
 
   s_built = true;
   refresh();

@@ -144,8 +144,10 @@ const SheetActions& sheet_actions();
 void sound_build_page(lv_obj_t* tile);
 void sound_set(const SheetSound& sound);
 
-// settings_sheet_radar.cpp: the Radar, Alerts and Data pages.
+// settings_sheet_radar.cpp: the Radar, View, Alerts and Data pages.
 void radar_build_page(lv_obj_t* tile);
+void view_build_page(lv_obj_t* tile);
+void time_zone_build(lv_obj_t* parent);
 void alerts_build_page(lv_obj_t* tile);
 void data_build_page(lv_obj_t* tile);
 void radar_set(const Settings& settings);

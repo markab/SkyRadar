@@ -1127,7 +1127,8 @@ void radar_view_update(const RadarState& state) {
     // scale changed), not on every frame.
     const geo::LatLon at = state.follow->position_at(state.now_ms);
     const double drift_px = geo::distance_nm(s_centre, at) * kScopeRadius / state.range_nm;
-    if (!s_map || drift_px > 6 || state.range_nm != s_drawn.range_nm) s_centre = at;
+    if (state.fixed_centre) s_centre = state.centre;
+    else if (!s_map || drift_px > 6 || state.range_nm != s_drawn.range_nm) s_centre = at;
   } else {
     s_centre = state.store->home();
   }

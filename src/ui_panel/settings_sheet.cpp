@@ -11,7 +11,7 @@ namespace {
 using namespace sheet_kit;
 
 constexpr int PAGE_COUNT = static_cast<int>(SheetPage::Count);
-const char* const PAGE_NAMES[PAGE_COUNT] = {"Display", "Sound", "Radar", "Alerts",
+const char* const PAGE_NAMES[PAGE_COUNT] = {"Display", "Sound", "Radar", "View", "Alerts",
                                             "WiFi",    "Data",  "Device"};
 
 // Steps for the sliders that pick from a list rather than a range.
@@ -718,6 +718,7 @@ void build_display(lv_obj_t* tile) {
   s_room_status = hint(left, "");
 
   lv_obj_t* right = card(body, 360, CARD_H);
+  lv_obj_set_style_pad_row(right, 7, LV_PART_MAIN);
   caption(right, "OVERNIGHT");
   s_off_switch = labelled_toggle(right, "Backlight off");
   lv_obj_add_event_cb(s_off_switch, on_off_switch, LV_EVENT_VALUE_CHANGED, nullptr);
@@ -728,12 +729,13 @@ void build_display(lv_obj_t* tile) {
   time_stepper(s_off_times, "FROM", 0, &s_off_start);
   time_stepper(s_off_times, "UNTIL", 2, &s_off_end);
   hint(right, "A touch lights it again for a while.");
+  time_zone_build(right);
   spacer(right);
   divider(right);
   caption(right, "MOUNTING");
   s_flip_switch = labelled_toggle(right, "Upside down");
   lv_obj_add_event_cb(s_flip_switch, on_flip, LV_EVENT_VALUE_CHANGED, nullptr);
-  hint(right, "For hanging it with the cable at the top.");
+  hint(right, "For the cable at the top.");
 }
 
 void build_wifi(lv_obj_t* tile) {
@@ -880,8 +882,8 @@ void build_header(lv_obj_t* parent) {
   for (int i = 0; i < PAGE_COUNT; ++i) {
     lv_obj_t* tab = button(tabs, PAGE_NAMES[i], COLOUR_CARD, PUCK_COLOUR_MUTED);
     lv_obj_set_style_pad_ver(tab, 10, LV_PART_MAIN);
-    // Narrower than a button's own padding, so seven fit clear of Done.
-    lv_obj_set_style_pad_hor(tab, 16, LV_PART_MAIN);
+    // Narrower than a button's own padding, so eight fit clear of Done.
+    lv_obj_set_style_pad_hor(tab, 11, LV_PART_MAIN);
     lv_obj_set_style_text_font(lv_obj_get_child(tab, 0), FONT_ROW, LV_PART_MAIN);
     lv_obj_add_event_cb(tab, on_tab, LV_EVENT_CLICKED,
                         reinterpret_cast<void*>(static_cast<intptr_t>(i)));
@@ -1406,6 +1408,7 @@ void settings_sheet_create(lv_obj_t* parent, const SheetActions& actions) {
   build_display(tiles[static_cast<int>(SheetPage::Display)]);
   sound_build_page(tiles[static_cast<int>(SheetPage::Sound)]);
   radar_build_page(tiles[static_cast<int>(SheetPage::Radar)]);
+  view_build_page(tiles[static_cast<int>(SheetPage::View)]);
   alerts_build_page(tiles[static_cast<int>(SheetPage::Alerts)]);
   build_wifi(tiles[static_cast<int>(SheetPage::Wifi)]);
   data_build_page(tiles[static_cast<int>(SheetPage::Data)]);

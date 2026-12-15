@@ -681,6 +681,30 @@ void test_places() {
   check(!st.places[2].set && st.place == 0 && !st.has_home, "a bad place and a bad choice are dropped");
 }
 
+void test_route_frame() {
+  const geo::LatLon lhr{51.4706, -0.46194}, jfk{40.6398, -73.7789}, syd{-33.9461, 151.1772}, edi{55.95, -3.3725};
+  geo::LatLon mid;
+  uint16_t range = 0;
+  // On the route: the airports decide the frame, and both lie inside the ring.
+  follow_route_frame(lhr, jfk, geo::destination(lhr, geo::bearing_deg(lhr, jfk), 900), &mid, &range);
+  check(close_to(geo::distance_nm(mid, lhr), geo::distance_nm(mid, jfk), 1.0), "route frame: centred between the airports");
+  check(range > geo::distance_nm(mid, lhr) && range < geo::distance_nm(mid, lhr) * 1.2, "route frame: both airports inside, with a margin");
+  check(range % 100 == 0, "route frame: a tidy figure on a long route");
+  // The longest routes still fit in the number.
+  follow_route_frame(lhr, syd, lhr, &mid, &range);
+  check(range > 4500 && range <= 9000, "route frame: London to Sydney");
+  // A short hop is not drawn closer than the smallest map.
+  follow_route_frame(lhr, {51.1481, -0.1903}, lhr, &mid, &range);
+  check(range == 25, "route frame: never closer than 25 nm");
+  // An aircraft far off the route on record widens the frame to keep it in.
+  const geo::LatLon astray = geo::destination(lhr, 90, 600);
+  follow_route_frame(lhr, edi, astray, &mid, &range);
+  check(range > geo::distance_nm(mid, astray), "route frame: an aircraft off the route stays in view");
+  // Both airports the same place: no division by nothing.
+  follow_route_frame(lhr, lhr, lhr, &mid, &range);
+  check(range == 25 && close_to(mid.lat, lhr.lat, 0.001), "route frame: one airport twice");
+}
+
 void test_rain() {
   // The tiles under a picture: close in, one or a few at the closest zoom; far
   // out, a wider zoom, and never more than three by three.
@@ -749,6 +773,7 @@ void test_rain() {
 
 int selftest_run() {
   test_rain();
+  test_route_frame();
   test_places();
   test_geo();
   test_parser();

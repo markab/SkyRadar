@@ -30,6 +30,10 @@ struct RadarState {
   // it, and nothing from the store is drawn. `range_nm` is then the distance
   // from the aircraft to the ring.
   const FlightFollow* follow = nullptr;
+  // The whole-route view: the map is held on `centre` and the aircraft moves
+  // across it. `range_nm` is then the distance from `centre` to the ring.
+  bool fixed_centre = false;
+  geo::LatLon centre{0, 0};
   // Rain to lay over the map, or null. `rain_serial` changes when it does.
   const RainMap* rain = nullptr;
   uint32_t rain_serial = 0;

@@ -1,6 +1,7 @@
 #include "follow.h"
 
 #include <ctype.h>
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -362,4 +363,18 @@ int FlightFollow::minutes_left(uint32_t now_ms) const {
   if (left > 300 && speed < 440) speed = 440;
   // A few minutes for the approach: nothing flies the straight line to the gate.
   return static_cast<int>(left / speed * 60.0 + 0.5) + (left > 40 ? 8 : 0);
+}
+
+void follow_route_frame(geo::LatLon from, geo::LatLon to, geo::LatLon aircraft, geo::LatLon* centre,
+                        uint16_t* range_nm) {
+  const double whole = geo::distance_nm(from, to);
+  *centre = whole < 0.5 ? from : geo::destination(from, geo::bearing_deg(from, to), whole / 2);
+  double reach = whole / 2;
+  const double plane = geo::distance_nm(*centre, aircraft);
+  if (plane > reach) reach = plane;
+  reach *= 1.12;
+  // Rounded up to a tidy figure, so the map does not redraw for every mile.
+  const double step = reach < 100 ? 5 : reach < 1000 ? 25 : 100;
+  reach = ceil(reach / step) * step;
+  *range_nm = static_cast<uint16_t>(reach < 25 ? 25 : reach > 9000 ? 9000 : reach);
 }

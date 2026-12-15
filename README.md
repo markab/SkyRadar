@@ -119,6 +119,13 @@ goes, with its route drawn as a great circle, the distance left and a rough arri
 The map zooms from 25 to 2,500 nm. **Details** opens the aircraft's photograph and details
 without stopping; the back arrow returns to the map's own page.
 
+**Route**, when the flight's route is known, holds the map still on the whole route, both
+airports in view, with the aircraft moving along it. The button then reads **Aircraft**,
+which returns to the aircraft at the centre; so do **+** and **−**. Follow can open in either
+view: Settings, View, **Opens at**.
+
+<p align="center"><img src="docs/img/sim-follow-route.png" width="720" alt="The whole route of a followed flight, from London to New York"></p>
+
 **Find a flight**, at the top of the list, starts the same thing for an aircraft that is
 nowhere near you. Type a callsign (BAW117), a flight number (BA117) or a registration
 (G-VIIX).
@@ -221,6 +228,7 @@ and updates. A ↻ marks the few that need a restart.
 | **Dim after** | How long without a touch before it dims, or never. |
 | **Off when empty for** | With the optional [room sensor](#room-sensor-optional): how long the room must be empty before the backlight goes off. Someone walking in brings it back. Below the slider is what the sensor sees now. |
 | **Overnight: Backlight off, From, Until** | Hours when the backlight is off completely. A touch lights it for a while. |
+| **Time zone** | For the clock, the overnight hours and arrival times. |
 | **Upside down** ↻ | For hanging the panel with the cable at the top. |
 
 ### Sound
@@ -246,20 +254,35 @@ an update, unless alerts are allowed then (see [Alerts](#alerts)).
 
 <p align="center"><img src="docs/img/sim-settings-radar.png" width="480" alt="The Radar page"></p>
 
+What the radar draws: the aircraft, and the map under them.
+
+| Option | What it does |
+|---|---|
+| **Labels** | The callsign beside each aircraft, and a second line under it. |
+| **Labels show** | The second line of each label: flight level or aircraft type. |
+| **Symbols by type** | Draw each aircraft as an outline of its kind in place of an arrowhead. |
+| **Trails** | Off, short, medium or long. |
+| **On the ground** | Show aircraft that are on the ground. |
+| **Map** | Off, **Lines** (the coast and country borders) or **Colour** (the same, with the land and the sea faintly shaded). |
+| **Rain** | Rain radar from [RainViewer](https://www.rainviewer.com/) laid over the map, light to heavy as dim blue to lilac. It is read every ten minutes; the line under the feed ("RainViewer · 7 min") says how old it is. Radar reaches land and coasts, not mid-ocean, and is coarse closer in than about 25 nm. Off until switched on. |
+| **Range rings** | The distance rings and the cross through the centre. |
+| **Airports** | Mark airports on the radar. |
+| **Military airfields** | Mark military airfields on the radar. |
+
+### View
+
+<p align="center"><img src="docs/img/sim-settings-view.png" width="480" alt="The View page"></p>
+
+How far the radar looks, which aircraft it shows, and how Follow opens.
+
 | Option | What it does |
 |---|---|
 | **Range at start** | The range the radar opens at. |
 | **Units** | Aviation (feet, knots, nautical miles), metric or imperial. |
-| **Trails** | Off, short, medium or long. |
-| **Labels show** | The second line of each label: flight level or aircraft type. |
 | **Altitude** | Show only aircraft between two altitudes. |
 | **Most aircraft** | A ceiling on how many are drawn and listed, nearest first, up to 500. When it is leaving some out, the list header says so ("nearest 200 shown"). |
-| **Map** | Off, **Lines** (the coast and country borders) or **Colour** (the same, with the land and the sea faintly shaded). |
-| **Rain** | Rain radar from [RainViewer](https://www.rainviewer.com/) laid over the map, light to heavy as dim blue to lilac. It is read every ten minutes; the line under the feed ("RainViewer · 7 min") says how old it is. Radar reaches land and coasts, not mid-ocean, and is coarse closer in than about 25 nm. Off until switched on. |
-| **Show** | Range rings, labels, aircraft on the ground, and airports. |
-| **Symbols by type** | Draw each aircraft as an outline of its kind in place of an arrowhead. |
-| **Military airfields** | Mark military airfields on the radar. |
 | **Military only** | Hide everything else. |
+| **Follow: Opens at** | **Aircraft** keeps a followed flight at the centre of the map. **Route** opens on the whole route when it is known. Either way the Route button on the Follow page switches between the two. |
 
 ### Alerts
 
@@ -287,7 +310,6 @@ The network in use with its signal, address and channel, the saved networks with
 | **Refresh every** | How often the feed is read. Below it, how long ago the last reading arrived, from where, and how many have failed in a row. |
 | **Routes** | Look up the operator, type and route of an aircraft you open. |
 | **Photographs** | Fetch a photograph of an aircraft you open. |
-| **Time zone** | For the overnight hours and arrival times. |
 
 ### Device
 

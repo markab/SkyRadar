@@ -46,6 +46,13 @@ const char* s_feed_name = "adsb.fi";
 
 bool http_get(const char* url, std::string* body, long* status);
 
+// Where the one followable mock flight is going: New York, or for trying the
+// whole-route view, Sydney and Edinburgh.
+int s_mock_route = 0;
+const geo::LatLon kMockEnds[] = {{40.6398, -73.7789}, {-33.9461, 151.1772}, {55.9500, -3.3725}};
+const char* const kMockEndCode[] = {"JFK", "SYD", "EDI"};
+const char* const kMockEndName[] = {"New York", "Sydney", "Edinburgh"};
+
 void host_lookup(uint32_t hex, const char* flight) {
   if (s_live) {
     // The real thing, as the panel asks it: the airframe, then the callsign alone.
@@ -76,6 +83,13 @@ void host_lookup(uint32_t hex, const char* flight) {
       info.has_from = info.has_to = true;
       info.from_lat = 51.4706f; info.from_lon = -0.46194f;
       info.to_lat = 40.6398f; info.to_lon = -73.7789f;
+      if (s_mock_route) {
+        // Other ends for the same flight, to try the map on: far and near.
+        info.to_lat = static_cast<float>(kMockEnds[s_mock_route].lat);
+        info.to_lon = static_cast<float>(kMockEnds[s_mock_route].lon);
+        snprintf(info.to_code, sizeof info.to_code, "%s", kMockEndCode[s_mock_route]);
+        snprintf(info.to_name, sizeof info.to_name, "%s", kMockEndName[s_mock_route]);
+      }
     }
   } else {
     info.state = LookupInfo::kNotFound;
@@ -153,12 +167,12 @@ class CurlFetcher : public Fetcher {
 };
 
 AircraftFix mock_follow_fix(uint32_t since_ms) {
-  const geo::LatLon lhr{51.4706, -0.46194}, jfk{40.6398, -73.7789};
+  const geo::LatLon lhr{51.4706, -0.46194}, jfk = kMockEnds[s_mock_route];
   const double total = geo::distance_nm(lhr, jfk);
   const double flown = total * 0.31 + 478.0 * (since_ms / 3600000.0);
   const geo::LatLon at = geo::destination(lhr, geo::bearing_deg(lhr, jfk), flown);
   AircraftFix fix;
-  fix.hex = 0x400A17;
+  fix.hex = 0x400A17 + static_cast<uint32_t>(s_mock_route);
   snprintf(fix.flight, sizeof fix.flight, "BAW117");
   snprintf(fix.reg, sizeof fix.reg, "G-VIIX");
   snprintf(fix.type, sizeof fix.type, "B772");
@@ -524,6 +538,12 @@ void shot(const char* dir, const char* name) {
   // A picture cannot show what takes a touch. On the pages that show the
   // range buttons, a finger on each must reach a 44 px button and not the
   // page that lies around it.
+  // The Route button, between two others at the foot of the Follow page.
+  if (!strcmp(name, "follow")) {
+    lv_point_t at{851, 544};
+    lv_obj_t* hit = lv_indev_search_obj(lv_scr_act(), &at);
+    if (!hit || lv_obj_get_width(hit) != 104) printf("[sim] TAP FAILS: follow, Route button\n");
+  }
   for (const char* page : {"main", "detail", "tracking", "follow"}) {
     if (strcmp(name, page)) continue;
     for (lv_coord_t x : {646, 794}) {
@@ -698,6 +718,18 @@ int shots(const char* dir) {
   }
   settle(5);
   shot(dir, "follow");
+  // The whole route, held still, the aircraft part of the way along it.
+  app_ui_follow_route_view(true);
+  settle(5);
+  shot(dir, "follow_route");
+  s_settings.map_fill = true;
+  app_ui_settings_changed();
+  settle(5);
+  shot(dir, "follow_route_colour");
+  s_settings.map_fill = false;
+  app_ui_settings_changed();
+  app_ui_follow_route_view(false);
+  settle(3);
   // Its details, opened from the Follow page, and back again.
   app_ui_follow_details();
   settle(5);
@@ -721,6 +753,32 @@ int shots(const char* dir) {
   app_ui_step_range(-1);
   settle(5);
   shot(dir, "follow_estimated_near");
+  // The same on a very long route and a very short one.
+  for (int route = 1; route <= 2; ++route) {
+    app_ui_stop_following();
+    s_mock_route = route;
+    app_ui_follow("BA117");
+    settle(3);
+    follow_step();
+    for (int i = 0; i < 6; ++i) {
+      s_clock_ms += 45000;
+      s_fol.next_ms = s_clock_ms;
+      settle(1);
+      follow_step();
+    }
+    settle(5);
+    shot(dir, route == 1 ? "follow_long" : "follow_short");
+    app_ui_follow_route_view(true);
+    settle(5);
+    shot(dir, route == 1 ? "follow_route_long" : "follow_route_short");
+    s_settings.map_fill = true;
+    app_ui_settings_changed();
+    settle(5);
+    shot(dir, route == 1 ? "follow_route_long_colour" : "follow_route_short_colour");
+    s_settings.map_fill = false;
+    app_ui_settings_changed();
+  }
+  s_mock_route = 0;
   app_ui_follow("XX999");
   settle(3);
   follow_step();
@@ -737,7 +795,7 @@ int shots(const char* dir) {
   sheet_bridge_push();
 
   // The settings sheet, a page at a time, then the screens that lie over it.
-  static const char* const PAGES[] = {"display", "sound", "radar", "alerts", "wifi", "data", "device"};
+  static const char* const PAGES[] = {"display", "sound", "radar", "view", "alerts", "wifi", "data", "device"};
   for (int i = 0; i < static_cast<int>(SheetPage::Count); ++i) {
     settings_sheet_open(static_cast<SheetPage>(i), false);
     char name[40];

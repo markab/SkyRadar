@@ -45,6 +45,11 @@ bool s_follow_detail = false;
 constexpr uint16_t kMapSteps[] = {25, 50, 100, 250, 500, 1000, 2500};
 constexpr int kMapStepCount = sizeof(kMapSteps) / sizeof(kMapSteps[0]);
 uint16_t s_map_range = 500;
+// Follow's two views: the aircraft in the middle, or the whole route held
+// still with the aircraft moving along it.
+bool s_route_view = false;
+geo::LatLon s_route_centre{0, 0};
+uint16_t s_route_range = 0;
 char s_typed[9] = "";
 FeedStatus s_feed;
 int s_clock_h = -1, s_clock_m = 0;
@@ -107,7 +112,7 @@ lv_obj_t *s_f_stats, *s_f_bar, *s_f_fill, *s_f_from, *s_f_to, *s_f_status, *s_f_
 lv_obj_t *s_d_track, *s_d_follow;
 lv_obj_t *s_f_val[6], *s_f_unit[6];
 lv_obj_t *s_search, *s_search_text, *s_search_hint;
-lv_obj_t *s_f_more, *s_f_stop_text;
+lv_obj_t *s_f_more, *s_f_stop_text, *s_f_stop, *s_f_view;
 
 // ---------------------------------------------------------------- helpers ---
 
@@ -220,7 +225,15 @@ const LookupInfo* lookup_for(uint32_t hex) {
   return nullptr;
 }
 
+bool route_known() { return s_follow.has_aircraft() && s_follow.has_from() && s_follow.has_to(); }
+bool route_shown() { return s_mode == Mode::Follow && s_route_view && route_known(); }
+
+void route_frame() {
+  follow_route_frame(s_follow.from(), s_follow.to(), s_follow.position_at(s_now), &s_route_centre, &s_route_range);
+}
+
 uint16_t shown_range() {
+  if (route_shown()) return s_route_range;
   if (s_mode == Mode::Follow && s_follow.has_aircraft()) return s_map_range;
   return (s_mode == Mode::Tracking && s_auto_range && s_track_range) ? s_track_range : s_settings->range_nm;
 }
@@ -533,6 +546,15 @@ void refresh_follow() {
   set_hidden(s_f_again, have || state == State::Searching);
   set_hidden(s_f_details, !have);
   set_hidden(s_f_pill, !have);
+  // Three buttons when there is a route to show, two when not.
+  const bool has_route = route_known();
+  set_hidden(s_f_view, !has_route);
+  set_text(lv_obj_get_child(s_f_view, 0), s_route_view ? "Aircraft" : "Route");
+  lv_obj_set_width(s_f_stop, have && has_route ? 164 : 240);
+  lv_obj_set_style_text_font(s_f_stop_text, theme::font(have && has_route ? 18 : 24), 0);
+  lv_obj_set_pos(s_f_details, has_route ? 24 + 164 + 10 + 104 + 10 : 24 + 240 + 16, 464);
+  lv_obj_set_width(s_f_details, has_route ? 88 : 120);
+  lv_obj_set_style_text_font(lv_obj_get_child(s_f_details, 0), theme::font(has_route ? 18 : 20), 0);
   set_text(s_f_call, have ? ac.label() : s_follow.query());
   if (!have) {
     set_text(s_f_sub, "");
@@ -683,6 +705,8 @@ void legend_draw(lv_event_t* e) {
 
 void step_range(int direction) {
   if (s_mode == Mode::Follow) {
+    // Taking the zoom by hand: back to the aircraft in the middle.
+    s_route_view = false;
     int index = 0;
     for (int i = 0; i < kMapStepCount; ++i)
       if (kMapSteps[i] <= s_map_range) index = i;
@@ -733,6 +757,11 @@ void on_auto_range(lv_event_t* e) {
 void on_find(lv_event_t*) { app_ui_open_search(); }
 void on_follow_stop(lv_event_t*) { app_ui_stop_following(); }
 void on_follow_details(lv_event_t*) { app_ui_follow_details(); }
+void on_follow_route(lv_event_t*) {
+  s_route_view = !s_route_view;
+  s_last_panel_ms = 0;
+  s_last_radar_ms = 0;
+}
 void on_follow_again(lv_event_t*) {
   app_ui_stop_following();
   app_ui_open_search();
@@ -881,8 +910,12 @@ void refresh_chrome() {
   }
   set_text(s_rain_note, rain);
 
+  if (s_mode == Mode::Follow && route_known()) {
+    if (s_route_view) route_frame();
+  }
   char range_text[16];
   fmt::range(shown_range(), s_settings->units, range_text, sizeof range_text);
+  if (route_shown()) snprintf(range_text, sizeof range_text, "Route");
   set_text(s_range_label, range_text);
   lv_obj_set_style_text_font(s_range_label, theme::font(strlen(range_text) > 6 ? 18 : 20), 0);
   set_text(s_range_caption, s_mode == Mode::Tracking && s_auto_range ? "Auto" : "");
@@ -1097,6 +1130,9 @@ void build(lv_obj_t* screen) {
   s_f_again = button(s_follow_page, 24 + 240 + 16, 464, 120, 56, "Again", theme::kAccent, on_follow_again, 20);
   // In the same place: one is for a flight that was found, the other for one that was not.
   s_f_details = button(s_follow_page, 24 + 240 + 16, 464, 120, 56, "Details", theme::kControl, on_follow_details, 20);
+  s_f_stop = stop;
+  // Between the two: the whole route, or back to the aircraft in the middle.
+  s_f_view = button(s_follow_page, 24 + 164 + 10, 464, 104, 56, "Route", theme::kControl, on_follow_route, 18);
 
   // The pages are made after the range buttons and lie over them: a page is
   // an object, and an object takes the touches that land on it. Lifted above
@@ -1287,6 +1323,8 @@ void app_ui_tick(uint32_t now_ms) {
     state.show_alert_ring = s_alerts->active_kind() == AlertKind::Military && s_mode != Mode::Tracking;
     state.now_ms = now_ms;
     state.follow = s_mode == Mode::Follow ? &s_follow : nullptr;
+    state.fixed_centre = route_shown();
+    state.centre = s_route_centre;
     state.rain = s_settings->show_rain && s_rain.levels != nullptr ? &s_rain : nullptr;
     state.rain_serial = s_rain_serial;
     radar_view_update(state);
@@ -1336,6 +1374,7 @@ void app_ui_follow(const char* query) {
   s_follow.set_home(s_store->home());
   s_follow.start(clean);
   s_follow_detail = false;
+  s_route_view = s_settings->follow_route;
   s_map_range = 500;
   show_page(Mode::Follow);
   if (s_host && s_host->follow_start) s_host->follow_start(clean, 0);
@@ -1355,6 +1394,7 @@ void app_ui_follow_aircraft(uint32_t hex) {
   s_store->set_focus(0);
   // Close in to begin with: it is somewhere on the radar.
   s_follow_detail = false;
+  s_route_view = s_settings->follow_route;
   s_map_range = 100;
   show_page(Mode::Follow);
   route_to_follow();
@@ -1390,6 +1430,7 @@ void app_ui_stop_following() {
 bool app_ui_following() { return s_mode == Mode::Follow; }
 void app_ui_search_key(const char* key) { search_key(key); }
 void app_ui_step_range(int direction) { step_range(direction); }
+void app_ui_follow_route_view(bool on) { s_route_view = on; s_last_panel_ms = 0; s_last_radar_ms = 0; }
 
 void app_ui_set_feed(const FeedStatus& status) { s_feed = status; }
 

@@ -130,3 +130,10 @@ class FlightFollow {
   geo::LatLon from_{0, 0}, to_{0, 0};
   char from_code_[5] = "", to_code_[5] = "";
 };
+
+// The whole-route view's frame: centred on the middle of the great circle
+// between the two airports, and wide enough (from the centre to the ring) to
+// hold both of them and the aircraft, with a margin. The aircraft counts so
+// that a flight well off the route on record is still in the picture.
+void follow_route_frame(geo::LatLon from, geo::LatLon to, geo::LatLon aircraft, geo::LatLon* centre,
+                        uint16_t* range_nm);

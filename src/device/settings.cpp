@@ -44,6 +44,7 @@ void each_field(Store& io, Settings& s) {
   io.flag("show_borders", s.show_borders);
   io.flag("map_fill", s.map_fill);
   io.flag("show_rain", s.show_rain);
+  io.flag("fol_route", s.follow_route);
   io.flag("show_airports", s.show_airports);
   io.flag("show_bases", s.show_bases);
   io.flag("show_labels", s.show_labels);

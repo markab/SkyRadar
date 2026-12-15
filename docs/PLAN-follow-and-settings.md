@@ -1,7 +1,12 @@
 # Plan: Follow's view, and a settings rejig
 
 Reference: **PLAN-FS**. Each item has its own reference (F1, S1 …) so it can be approved,
-changed or dropped by name. Nothing here is built. Written 15 December 2026, against 0.1.7.
+changed or dropped by name. Written 15 December 2026, against 0.1.7.
+
+**Status, 15 December 2026:** F2, F3, S1 and S2 are built on `dev`, as decided below. **F1 was
+dropped:** Follow opens at 100 nm and 500 nm as before, since the Route button gives the wide
+view in one tap. S3 was decided against. Still owed: how long the panel takes to draw the map
+at a very long route's span, which the simulator cannot tell.
 
 ## Where things stand
 

@@ -25,6 +25,7 @@ enum class SheetPage : uint8_t {
   Display = 0,
   Sound,
   Radar,
+  View,
   Alerts,
   Wifi,
   Data,
