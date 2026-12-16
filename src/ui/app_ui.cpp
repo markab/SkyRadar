@@ -1284,8 +1284,8 @@ void app_ui_tick(uint32_t now_ms) {
     const bool following = s_mode == Mode::Follow && s_follow.has_aircraft();
     if (following || s_settings->has_home) {
       const geo::LatLon centre = following ? s_follow.position_at(now_ms) : s_store->home();
-      // From the middle of the picture to its edge: the scope's ring is 234 of its 300 pixels.
-      const RainPlan plan = rain_plan(centre.lat, centre.lon, shown_range() * 1.3);
+      // From the middle of the picture to its edge: the scope's ring is 288 of its 300 pixels.
+      const RainPlan plan = rain_plan(centre.lat, centre.lon, shown_range() * 1.05);
       if (!s_rain_asked_any || plan != s_rain_asked || now_ms - s_rain_asked_ms >= 120000) {
         s_rain_asked_any = true;
         s_rain_asked = plan;

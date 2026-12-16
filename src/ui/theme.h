@@ -58,8 +58,8 @@ inline uint32_t altitude_colour(int32_t alt_ft, bool on_ground) {
 // Screen geometry: the scope is the left 600 px square, the panel the rest.
 static constexpr lv_coord_t kScopeSize = 600;
 static constexpr lv_coord_t kScopeCx = 300;
-static constexpr lv_coord_t kScopeCy = 298;
-static constexpr lv_coord_t kScopeRadius = 234;
+static constexpr lv_coord_t kScopeCy = 300;
+static constexpr lv_coord_t kScopeRadius = 288;
 static constexpr lv_coord_t kPanelX = 600;
 static constexpr lv_coord_t kPanelW = 424;
 
