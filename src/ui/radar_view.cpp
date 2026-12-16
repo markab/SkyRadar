@@ -298,8 +298,8 @@ void draw_rain(const RainMap& rain, const geo::Projection& proj) {
 }
 
 void draw_airports(const geo::Projection& proj, uint16_t range_nm) {
-  // Small fields only when zoomed in: at 250 nm they would be confetti.
-  const bool medium = range_nm <= 50;
+  // Smaller airports only when zoomed in: at 250 nm they would be confetti.
+  const bool medium = range_nm <= 100;
   // On the moving map the route's own airports are marked; the rest only close in.
   if (s_map && range_nm > 100) return;
   const double reach = range_nm * (s_map ? 1.5 : 1.05);
