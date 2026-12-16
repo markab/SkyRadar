@@ -19,6 +19,7 @@
 #include "display.h"
 #include "display_dsi.h"
 #include "net.h"
+#include "patient_client.h"
 #include "settings.h"
 
 namespace {
@@ -206,7 +207,7 @@ UpdateStatus perform_check() {
     return result;
   }
 
-  WiFiClientSecure client;
+  Patient<WiFiClientSecure> client;
   attach_bundle(client);
 
   HTTPClient http;
@@ -293,7 +294,7 @@ using PsramImage = std::unique_ptr<uint8_t, HeapCapsFree>;
 // and is drained as fast as it arrives. The flash is written once the connection
 // is closed (write_image), when there is no traffic left to fall behind on.
 String fetch_image(PsramImage& image, size_t& size) {
-  WiFiClientSecure client;
+  Patient<WiFiClientSecure> client;
   attach_bundle(client);
   HTTPClient http;
   http.setConnectTimeout(5000);

@@ -17,7 +17,14 @@
 // Call once, before WiFi starts.
 void hosted_buffers_begin();
 
-// The largest block the driver has asked for, in bytes, and how many requests
-// were too large for the fixed buffers. For the log.
+// Sixteen single packets are set aside as well. The driver's packet pool grows
+// from the heap a packet at a time and aborts the panel if the heap has none
+// at that instant (sdio_drv.c, in sdio_data_to_rx_buf_task); the spares are
+// handed over only then.
+
+// The largest block the driver has asked for, in bytes, how many requests were
+// too large for the fixed buffers, and how many spare packets have been called
+// on. For the log.
 uint32_t hosted_buffers_largest();
 uint32_t hosted_buffers_overflows();
+uint32_t hosted_buffers_spare_used();

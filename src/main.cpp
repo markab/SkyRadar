@@ -719,13 +719,14 @@ void loop() {
   if (pass_us > perf_worst_us) perf_worst_us = pass_us;
   if (millis() - perf_since >= 10000) {
     Serial.printf("[perf] screen pass avg %lu us, worst %lu us, %lu passes/s; internal %u B free (least ever %u); "
-                  "largest WiFi burst %u B, %u over\n",
+                  "largest WiFi burst %u B, %u over, %u spare packets used\n",
                   static_cast<unsigned long>(perf_total_us / perf_passes),
                   static_cast<unsigned long>(perf_worst_us),
                   static_cast<unsigned long>(perf_passes / 10),
                   static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL)),
                   static_cast<unsigned>(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL)),
-                  static_cast<unsigned>(hosted_buffers_largest()), static_cast<unsigned>(hosted_buffers_overflows()));
+                  static_cast<unsigned>(hosted_buffers_largest()), static_cast<unsigned>(hosted_buffers_overflows()),
+                  static_cast<unsigned>(hosted_buffers_spare_used()));
     perf_since = millis();
     perf_passes = 0;
     perf_worst_us = 0;

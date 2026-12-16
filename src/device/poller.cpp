@@ -13,6 +13,7 @@
 #include "board_config.h"
 #include "core/feed_parse.h"
 #include "net.h"
+#include "patient_client.h"
 #include "psram_alloc.h"
 #include "settings.h"
 #include "updater.h"
@@ -172,8 +173,9 @@ int http_get(const char* url, size_t* length) {
   // The owner's own receiver speaks plain http on the home network; everything
   // else is https.
   const bool secure = strncmp(url, "http://", 7) != 0;
-  WiFiClient plain;
-  WiFiClientSecure tls;
+  Patient<WiFiClient> plain;
+  Patient<WiFiClientSecure> tls;
+  plain.quiet_ms = tls.quiet_ms = TOTAL_TIMEOUT_MS;
   if (secure) {
     // Validated against the built-in roots, never setInsecure().
     tls.setCACertBundle(rootca_crt_bundle_start,
