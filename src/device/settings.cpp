@@ -157,8 +157,10 @@ void make_sane(Settings& s) {
   if (static_cast<uint8_t>(s.feed) > 3) {
     s.feed = FeedChoice::Automatic;
   }
-  if (s.poll_s < 2) {
-    s.poll_s = 2;
+  // 2 s for the owner's own receiver; the public feeds no faster than 5 s.
+  const uint16_t least_poll_s = s.feed == FeedChoice::Local ? 2 : 5;
+  if (s.poll_s < least_poll_s) {
+    s.poll_s = least_poll_s;
   }
   places_make_sane(s);
   if (s.max_ac < 10) {

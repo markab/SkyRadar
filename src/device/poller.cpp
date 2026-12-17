@@ -573,7 +573,7 @@ void poll_task(void*) {
       polled = true;
       last_request_ms = millis();
       poll_once(settings, &plan);
-      next_poll_ms = last_request_ms + plan.wait_ms(settings);
+      next_poll_ms = last_request_ms + plan.wait_ms(settings, plan.provider(settings, millis()));
     }
 
     // Rain comes after the aircraft, never before them: it is up to ten

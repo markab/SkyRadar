@@ -469,6 +469,10 @@ void test_local_feed() {
   check(plan.provider(st, 0) == FeedProvider::AdsbFi, "Local with no address reads adsb.fi");
   snprintf(st.local_host, sizeof st.local_host, "pi.lan:8080");
   check(plan.provider(st, 0) == FeedProvider::Local, "Local reads the receiver");
+  st.poll_s = 2;
+  check(plan.wait_ms(st, FeedProvider::Local) == 2000, "the receiver may be read every 2 s");
+  check(plan.wait_ms(st, FeedProvider::AdsbFi) == 5000, "a public feed never faster than 5 s");
+  st.poll_s = 5;
   plan.failed(st, FeedProvider::Local, 0, 1000);
   plan.failed(st, FeedProvider::Local, 0, 2000);
   check(plan.provider(st, 2500) == FeedProvider::Local, "two failures are not enough to leave it");

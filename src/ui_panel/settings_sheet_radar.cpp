@@ -295,8 +295,15 @@ void on_alert_nm(lv_event_t* event) {
   refresh();
 }
 
+// The public feeds are read no more often than every 5 s; only the owner's
+// own receiver may go to 2 s.
+void online_least_poll() {
+  if (s_cfg.feed != FeedChoice::Local && s_cfg.poll_s < 5) s_cfg.poll_s = 5;
+}
+
 void on_poll(lv_event_t* event) {
   s_cfg.poll_s = static_cast<uint16_t>(POLL_STEPS[lv_slider_get_value(s_poll)]);
+  online_least_poll();
   if (lv_event_get_code(event) == LV_EVENT_RELEASED) {
     save();
   }
@@ -390,6 +397,7 @@ void on_feed(lv_event_t* /*event*/) {
     return;
   }
   s_cfg.feed = static_cast<FeedChoice>(picked);
+  online_least_poll();
   save();
   refresh();
   // Local with no address is no feed at all: ask for it at once.

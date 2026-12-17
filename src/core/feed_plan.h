@@ -43,6 +43,9 @@ void feed_trim(std::vector<AircraftFix>* fixes, geo::LatLon home, int radius_nm,
 FeedProvider feed_wide(FeedProvider provider);
 
 // Chooses the feed and paces the polling. One of these lives in the poll task.
+constexpr uint16_t kOnlineLeastPollS = 5;
+constexpr uint16_t kLocalLeastPollS = 2;
+
 class FeedPlan {
  public:
   // Which feed to ask now.
@@ -61,7 +64,9 @@ class FeedPlan {
 
   // How long to wait before the next poll: the owner's interval when all is
   // well, longer after failures, a minute at least when the feed said to slow down.
-  uint32_t wait_ms(const Settings& settings) const;
+  // The public feeds are never read more often than every 5 s, whatever is
+  // set; the owner's own receiver may be read every 2 s.
+  uint32_t wait_ms(const Settings& settings, FeedProvider provider = FeedProvider::AdsbFi) const;
 
   uint32_t failures() const { return failures_; }
 

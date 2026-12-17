@@ -159,8 +159,9 @@ void FeedPlan::failed(const Settings& settings, FeedProvider provider, int http_
   }
 }
 
-uint32_t FeedPlan::wait_ms(const Settings& settings) const {
-  uint32_t wait = settings.poll_s < 2 ? 2000u : settings.poll_s * 1000u;
+uint32_t FeedPlan::wait_ms(const Settings& settings, FeedProvider provider) const {
+  const uint32_t least_s = provider == FeedProvider::Local ? kLocalLeastPollS : kOnlineLeastPollS;
+  uint32_t wait = (settings.poll_s < least_s ? least_s : settings.poll_s) * 1000u;
   // Double for each failure in a row, to a minute: a feed in trouble is not
   // helped by being asked more often, and adsb.fi counts errors against the asker.
   for (uint32_t i = 0; i < failures_ && wait < 60000; ++i) {
