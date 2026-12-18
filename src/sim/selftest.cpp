@@ -697,6 +697,19 @@ void test_places() {
     check(fed.feed == FeedChoice::AdsbFi, "and the second place keeps the one chosen there");
   }
 
+  {
+    // Clear empties the place in use and nothing else.
+    Settings six;
+    six.places[0] = {"Home", true, 52.1, 1.0};
+    six.places[5] = {"Far", true, 57.5, -4.2};
+    six.place = 5;
+    places_make_sane(six);
+    check(six.has_home && six.home_lat == 57.5 && !strcmp(place_label(six, 5), "Far"), "the sixth place is a place");
+    place_clear(six);
+    check(!six.has_home && !six.places[5].set && !strcmp(place_label(six, 5), "Not set") && six.places[0].set,
+          "clearing empties the place in use and leaves the others");
+  }
+
   // The places win over a stale home, and the one in use is what the radar reads.
   Settings st;
   st.has_home = true;

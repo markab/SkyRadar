@@ -79,7 +79,10 @@ lv_obj_t* s_places = nullptr;
 lv_obj_t* s_place_name = nullptr;
 // The selector's map: LVGL keeps the pointers, so the text has to stay put.
 char s_place_text[kPlaceCount][12] = {};
-const char* s_place_map[kPlaceCount + 1] = {s_place_text[0], s_place_text[1], s_place_text[2], ""};
+// Two rows of three.
+const char* s_place_map[kPlaceCount + 2] = {s_place_text[0], s_place_text[1], s_place_text[2], "\n",
+                                            s_place_text[3], s_place_text[4], s_place_text[5], ""};
+lv_obj_t* s_place_clear = nullptr;
 lv_obj_t* s_receiver = nullptr;
 lv_obj_t* s_receiver_row = nullptr;
 lv_obj_t* s_feed_hint = nullptr;
@@ -238,6 +241,8 @@ void refresh() {
   lv_btnmatrix_set_btn_ctrl(s_places, s_cfg.place, LV_BTNMATRIX_CTRL_CHECKED);
   const char* place_name = s_cfg.places[s_cfg.place].name;
   lv_label_set_text(s_place_name, place_name[0] != '\0' ? place_name : "Tap to set");
+  // Nothing to clear in a place with neither a name nor a position.
+  set_disabled(s_place_clear, place_name[0] == '\0' && !s_cfg.has_home && !s_lat_typed && !s_lon_typed);
   // Each shows as soon as it is typed, though the place is not one until
   // both are there.
   if (s_cfg.has_home || s_lat_typed) {
@@ -388,7 +393,18 @@ void on_times(lv_event_t* /*event*/) {
   save();
 }
 
-// Another of the three places: the radar moves to it at once.
+// Tap, and tap again: the place in use is emptied, name and position both.
+void on_place_clear(lv_event_t* /*event*/) {
+  if (!confirmed(s_place_clear, "Clear?")) {
+    return;
+  }
+  place_clear(s_cfg);
+  s_lat_typed = s_lon_typed = false;
+  save();
+  refresh();
+}
+
+// Another of the six places: the radar moves to it at once.
 void on_place(lv_event_t* /*event*/) {
   const uint16_t picked = lv_btnmatrix_get_selected_btn(s_places);
   if (picked >= kPlaceCount || picked == s_cfg.place) {
@@ -732,12 +748,31 @@ void data_build_page(lv_obj_t* tile) {
   lv_obj_t* body = page_body(tile);
 
   lv_obj_t* left = card(body, 560, CARD_H);
-  lv_obj_set_style_pad_row(left, 10, LV_PART_MAIN);
+  lv_obj_set_style_pad_row(left, 6, LV_PART_MAIN);
   caption(left, "LOCATION");
   s_places = segmented(left, s_place_map, LV_PCT(100), on_place);
-  s_place_name = coordinate_row(left, "Name", [](lv_event_t*) {
-    settings_sheet_show_entry(SheetEntry::PlaceName);
-  });
+  lv_obj_set_height(s_places, 86);
+  {
+    // The name, and beside it the button that empties the place.
+    lv_obj_t* line = row(left);
+    text(line, FONT_ROW, PUCK_COLOUR_TEXT, "Name");
+    lv_obj_t* pair = plain(line);
+    lv_obj_set_size(pair, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(pair, LV_FLEX_FLOW_ROW);
+    lv_obj_set_style_pad_column(pair, 8, LV_PART_MAIN);
+    lv_obj_t* field = button(pair, "", COLOUR_CONTROL, PUCK_COLOUR_TEXT);
+    lv_obj_set_width(field, 224);
+    lv_obj_set_style_pad_ver(field, 10, LV_PART_MAIN);
+    lv_obj_add_event_cb(field, [](lv_event_t*) { settings_sheet_show_entry(SheetEntry::PlaceName); },
+                        LV_EVENT_CLICKED, nullptr);
+    s_place_name = lv_obj_get_child(field, 0);
+    lv_obj_set_style_text_font(s_place_name, FONT_TEXT, LV_PART_MAIN);
+    s_place_clear = button(pair, "Clear", COLOUR_CONTROL, PUCK_COLOUR_TEXT);
+    lv_obj_set_width(s_place_clear, 112);
+    lv_obj_set_style_pad_ver(s_place_clear, 10, LV_PART_MAIN);
+    lv_obj_set_style_text_font(lv_obj_get_child(s_place_clear, 0), FONT_TEXT, LV_PART_MAIN);
+    lv_obj_add_event_cb(s_place_clear, on_place_clear, LV_EVENT_CLICKED, nullptr);
+  }
   {
     // Latitude and longitude side by side, to leave room for the feed below.
     lv_obj_t* line = row(left);

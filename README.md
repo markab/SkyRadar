@@ -209,7 +209,7 @@ Once it is on the network, the panel opens Settings at **Data**. Tap the two **P
 buttons, latitude then longitude, and enter them on the keypad. It can be anywhere: your
 home, an airport, somewhere you are visiting. Aircraft appear a few seconds later.
 
-The panel keeps three places. The first is called Home; give the others a name and a
+The panel keeps six places. The first is called Home; give the others a name and a
 position and tap one at the top of the page to move the radar there.
 
 <p align="center"><img src="docs/img/sim-settings-keypad.png" width="480" alt="Entering the latitude"></p>
@@ -305,7 +305,7 @@ The network in use with its signal, address and channel, the saved networks with
 
 | Option | What it does |
 |---|---|
-| **Location** | Three places the radar can be centred on. Tap one to use it. |
+| **Location** | Six places the radar can be centred on. Tap one to use it. **Clear**, tapped twice, empties the one in use. |
 | **Name** | What the place in use is called, in up to ten characters. |
 | **Position** | Its latitude and longitude. Each shows as you enter it; the place is used once it has both. |
 | **Feed** | Kept for each place, so home can read your own receiver and another place a public feed. Where positions come from: adsb.fi, adsb.lol, **Automatic** (adsb.fi, moving to adsb.lol when it cannot be reached) or **Local**, [your own receiver](#using-your-own-receiver). adsb.lol allows 500 readings a day without a key, which is about forty minutes at one every five seconds; when it says they are spent, the panel reads adsb.fi until the time adsb.lol names. |

@@ -68,13 +68,13 @@ void each_field(Store& io, Settings& s) {
   io.flag("has_home", s.has_home);
   io.f64("home_lat", s.home_lat);
   io.f64("home_lon", s.home_lon);
-  // The three places. The home keys above stay, holding the one in use, so
+  // The six places. The home keys above stay, holding the one in use, so
   // settings from before there were places still load.
-  static const char* const NAME[] = {"p0_name", "p1_name", "p2_name"};
-  static const char* const SET[] = {"p0_set", "p1_set", "p2_set"};
-  static const char* const LAT[] = {"p0_lat", "p1_lat", "p2_lat"};
-  static const char* const LON[] = {"p0_lon", "p1_lon", "p2_lon"};
-  static const char* const FEED[] = {"p0_feed", "p1_feed", "p2_feed"};
+  static const char* const NAME[] = {"p0_name", "p1_name", "p2_name", "p3_name", "p4_name", "p5_name"};
+  static const char* const SET[] = {"p0_set", "p1_set", "p2_set", "p3_set", "p4_set", "p5_set"};
+  static const char* const LAT[] = {"p0_lat", "p1_lat", "p2_lat", "p3_lat", "p4_lat", "p5_lat"};
+  static const char* const LON[] = {"p0_lon", "p1_lon", "p2_lon", "p3_lon", "p4_lon", "p5_lon"};
+  static const char* const FEED[] = {"p0_feed", "p1_feed", "p2_feed", "p3_feed", "p4_feed", "p5_feed"};
   for (uint8_t i = 0; i < kPlaceCount; ++i) {
     io.text(NAME[i], s.places[i].name, sizeof(s.places[i].name));
     io.flag(SET[i], s.places[i].set);

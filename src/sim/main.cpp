@@ -912,7 +912,7 @@ int main(int argc, char** argv) {
   s_settings.show_ground = true;
   s_settings.map_fill = false;
 
-  // The sample home is the first of the three places; a second shows the selector.
+  // The sample home is the first of the six places; a second shows the selector.
   places_make_sane(s_settings);
   snprintf(s_settings.places[1].name, sizeof s_settings.places[1].name, "Caravan");
   s_settings.places[1].set = true;

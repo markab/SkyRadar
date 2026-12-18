@@ -709,6 +709,7 @@ void build_display(lv_obj_t* tile) {
   time_stepper(s_off_times, "FROM", 0, &s_off_start);
   time_stepper(s_off_times, "UNTIL", 2, &s_off_end);
   hint(right, "Touch to wake when off.");
+  divider(right);
   time_zone_build(right);
 }
 

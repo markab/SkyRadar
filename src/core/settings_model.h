@@ -22,7 +22,7 @@ enum SoundCue : uint8_t {
   kCueNewAircraft = 1 << 4,
 };
 
-// A named place the radar can be centred on. Three are kept; one is in use.
+// A named place the radar can be centred on. Six are kept; one is in use.
 struct Place {
   char name[11] = "";          // ten characters at most
   bool set = false;
@@ -32,7 +32,7 @@ struct Place {
   // a public feed elsewhere. kPlaceFeedUnset until one has been stored.
   uint8_t feed = 255;
 };
-constexpr uint8_t kPlaceCount = 3;
+constexpr uint8_t kPlaceCount = 6;
 constexpr uint8_t kPlaceFeedUnset = 255;
 
 struct Settings {
@@ -87,7 +87,7 @@ struct Settings {
   bool has_home = false;
   double home_lat = 0;
   double home_lon = 0;
-  Place places[kPlaceCount] = {{"Home", false, 0, 0}, {}, {}};
+  Place places[kPlaceCount] = {{"Home", false, 0, 0}};
   uint8_t place = 0;           // which of them is in use
   FeedChoice feed = FeedChoice::AdsbFi;
   uint16_t poll_s = 10;
@@ -129,7 +129,19 @@ inline void places_apply(Settings& s) {
   }
 }
 
-// Whatever was stored, three usable places. Settings saved before there were
+// Empties the place in use: no name, no position. Its feed stays.
+inline void place_clear(Settings& s) {
+  Place& p = s.places[s.place < kPlaceCount ? s.place : 0];
+  p.name[0] = '\0';
+  p.set = false;
+  p.lat = 0;
+  p.lon = 0;
+  s.has_home = false;
+  s.home_lat = 0;
+  s.home_lon = 0;
+}
+
+// Whatever was stored, six usable places. Settings saved before there were
 // places hold only a home: it becomes the first place.
 inline void places_make_sane(Settings& s) {
   bool any = false;
@@ -157,7 +169,8 @@ inline void places_make_sane(Settings& s) {
 
 // What a place is called on the screen.
 inline const char* place_label(const Settings& s, uint8_t index) {
-  static const char* const UNNAMED[kPlaceCount] = {"Place 1", "Place 2", "Place 3"};
+  static const char* const UNNAMED[kPlaceCount] = {"Place 1", "Place 2", "Place 3",
+                                                   "Place 4", "Place 5", "Place 6"};
   const Place& p = s.places[index < kPlaceCount ? index : 0];
   return p.name[0] != '\0' ? p.name : p.set ? UNNAMED[index < kPlaceCount ? index : 0] : "Not set";
 }

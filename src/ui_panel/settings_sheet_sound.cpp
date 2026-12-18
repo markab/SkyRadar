@@ -97,6 +97,9 @@ void sound_build_page(lv_obj_t* tile) {
   switch_for(left, "Military alert", &s_military);
   switch_for(left, "Emergency", &s_emergency);
   hint(left, "Enable alert sounds, configure alerts in the Alerts tab.");
+  spacer(left);
+  hint(left, "Silent in the overnight hours, and while the room sensor sees nobody, "
+             "unless Alerts says otherwise.");
 
   lv_obj_t* right = card(body, 360, CARD_H);
   caption(right, "PANEL");
@@ -106,9 +109,6 @@ void sound_build_page(lv_obj_t* tile) {
   caption(right, "TRAFFIC");
   switch_for(right, "New aircraft", &s_new_aircraft);
   hint(right, "A soft tick each time an aircraft comes on to the radar.");
-  spacer(right);
-  hint(right, "Silent in the overnight hours, and while the room sensor sees nobody, "
-              "unless Alerts says otherwise.");
 
   refresh();
 }
