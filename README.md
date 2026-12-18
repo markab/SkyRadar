@@ -369,9 +369,8 @@ file somewhere else, type the whole path, for example
 | **Repeat** | Once for each aircraft, or again every 15 or 30 seconds, or 1 or 5 minutes, while it stays in range. |
 | **Times** | How many times it repeats: 1, 2, 3 or 5, or no limit. An aircraft that leaves and comes back starts afresh. |
 | **Emergency squawk: Alert when seen** | The aircraft ringed on the radar and pinned to the head of the list with its squawk shown and the emergency sound, for an aircraft squawking 7500 (unlawful interference), 7600 (radio failure) or 7700 (general emergency), anywhere on the radar. |
-| **Wake the screen** | Light the screen for an alert when it is dimmed or off. |
-| **Alert in quiet hours** | Off: in the overnight hours nothing alerts, and the feed is not read at all, so nothing is downloaded. On: the feed is read through the night, and an alert sounds and wakes the screen. |
-| **Alert in an empty room** | The same choice for when the room sensor sees nobody and has turned the screen off. Reading starts again the moment the screen lights. |
+| **Alert in quiet hours** | Off: in the overnight hours nothing alerts, and the feed is not read at all, so nothing is downloaded. On: the feed is read through the night, and an alert sounds and lights the screen, which goes dark again after a short while, as it does after a touch. |
+| **Alert in an empty room** | The same choice for when the room sensor sees nobody and has turned the screen off. On: an alert lights the screen, which goes dark again once the room has stayed empty for the usual time. Reading starts again the moment the screen lights. |
 
 Which aircraft count as military is decided by the feed's own database flag, not by the
 panel. It is good but not complete, and it marks some civil-registered government

@@ -64,7 +64,6 @@ lv_obj_t* s_al_nm = nullptr;
 lv_obj_t* s_al_nm_value = nullptr;
 lv_obj_t* s_al_repeat = nullptr;
 lv_obj_t* s_al_times = nullptr;
-lv_obj_t* s_al_wake = nullptr;
 lv_obj_t* s_al_quiet = nullptr;
 lv_obj_t* s_al_empty = nullptr;
 lv_obj_t* s_al_emerg = nullptr;
@@ -100,7 +99,7 @@ const Flag FLAGS[] = {
     {&s_symbols, &Settings::symbols_by_type},
     {&s_show_labels, &Settings::show_labels},   {&s_show_ground, &Settings::show_ground},
     {&s_mil_only, &Settings::mil_only},         {&s_al_mil, &Settings::al_mil},
-    {&s_al_wake, &Settings::al_wake},           {&s_al_quiet, &Settings::al_quiet},
+    {&s_al_quiet, &Settings::al_quiet},
     {&s_al_empty, &Settings::al_empty},
     {&s_al_emerg, &Settings::al_emerg},         {&s_routes, &Settings::routes_on},
     {&s_photos, &Settings::photos_on},
@@ -225,7 +224,6 @@ void refresh() {
   lv_btnmatrix_set_btn_ctrl(s_al_times, times, LV_BTNMATRIX_CTRL_CHECKED);
   set_disabled(s_al_times, !s_cfg.al_mil || s_cfg.al_repeat_s == 0);
   // With neither alert on there is nothing to wake for.
-  set_disabled(s_al_wake, !s_cfg.al_mil && !s_cfg.al_emerg);
   set_disabled(s_al_quiet, !s_cfg.al_mil && !s_cfg.al_emerg);
   set_disabled(s_al_empty, !s_cfg.al_mil && !s_cfg.al_emerg);
 
@@ -699,7 +697,6 @@ void alerts_build_page(lv_obj_t* tile) {
   static const char* TIMES[] = {"1", "2", "3", "5", "No limit", ""};
   s_al_times = choice_row(left, "Times", TIMES, 400, on_times);
   divider(left);
-  flag_row(left, "Wake the screen", &s_al_wake);
   flag_row(left, "Alert in quiet hours", &s_al_quiet);
   flag_row(left, "Alert in an empty room", &s_al_empty);
 
@@ -712,7 +709,7 @@ void alerts_build_page(lv_obj_t* tile) {
   lv_label_set_text(detail(right, "7700"), "Emergency");
   spacer(right);
   hint(right, "Quiet hours and empty room: when off, the screen stays dark then, nothing "
-              "alerts and nothing is downloaded.");
+              "alerts and nothing is downloaded. When on, an alert lights the screen for a while.");
 }
 
 void data_build_page(lv_obj_t* tile) {

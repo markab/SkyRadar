@@ -1350,7 +1350,9 @@ void app_ui_on_poll(const AlertEvent& event, uint32_t now_ms) {
   if (event.kind == AlertKind::None) return;
   if (event.sound && s_host) {
     if (s_host->play_cue) s_host->play_cue(event.kind == AlertKind::Emergency ? kCueEmergency : kCueMilitary);
-    if (s_settings->al_wake && s_host->wake_screen) s_host->wake_screen();
+    // An alert that may sound may also be seen: the screen lights, and goes
+    // dark again as it does after a touch.
+    if (s_host->wake_screen) s_host->wake_screen();
   }
   s_last_panel_ms = 0;
 }

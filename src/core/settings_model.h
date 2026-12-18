@@ -74,7 +74,6 @@ struct Settings {
   uint16_t al_mil_nm = 25;     // 0 = anywhere on the radar
   uint16_t al_repeat_s = 0;    // seconds; 0 = once for each aircraft
   uint8_t al_repeat_n = 3;     // how many times it repeats; 0 = for as long as it stays
-  bool al_wake = true;
   bool al_quiet = false;       // alert in the overnight hours too; off, the feed is not read then
   bool al_empty = false;       // the same for a room the sensor finds empty
   bool al_emerg = true;

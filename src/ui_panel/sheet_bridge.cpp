@@ -70,7 +70,6 @@ void on_settings(const Settings& from) {
   st.al_mil_nm = from.al_mil_nm;
   st.al_repeat_s = from.al_repeat_s;
   st.al_repeat_n = from.al_repeat_n;
-  st.al_wake = from.al_wake;
   st.al_quiet = from.al_quiet;
   st.al_empty = from.al_empty;
   st.al_emerg = from.al_emerg;

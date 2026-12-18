@@ -341,7 +341,6 @@ characters or fewer. Sliders write on release, switches at once; there is no Sav
 | `al_mil` | Bool | true | Alerts | Military aircraft alert |
 | `al_mil_nm` | UShort | 25 | Alerts | "Within", 5..250 nm (0 = anywhere on the radar) |
 | `al_rep_min` | UChar | 0 | Alerts | Repeat: 0 once per aircraft, else every 5, 15 or 30 minutes |
-| `al_wake` | Bool | true | Alerts | Wake the screen for an alert |
 | `al_quiet` | Bool | false | Alerts | Alert in quiet hours: alerts sound and light the screen inside the overnight window |
 | `al_emerg` | Bool | true | Alerts | Emergency squawk alert |
 | `home_set` | Bool | false | Data, set-up | Home location has been entered |

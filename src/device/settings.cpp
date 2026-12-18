@@ -62,7 +62,6 @@ void each_field(Store& io, Settings& s) {
   // Seconds. "al_repeat" was the same thing in minutes, in 0.1.0.
   io.u16("al_rep_s", s.al_repeat_s);
   io.u8("al_rep_n", s.al_repeat_n);
-  io.flag("al_wake", s.al_wake);
   io.flag("al_quiet", s.al_quiet);
   io.flag("al_empty", s.al_empty);
   io.flag("al_emerg", s.al_emerg);
