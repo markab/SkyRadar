@@ -308,9 +308,9 @@ The network in use with its signal, address and channel, the saved networks with
 |---|---|
 | **Location** | Three places the radar can be centred on. Tap one to use it. |
 | **Name** | What the place in use is called, in up to ten characters. |
-| **Position** | Its latitude and longitude. |
-| **Feed** | Where positions come from: adsb.fi, adsb.lol, **Automatic** (adsb.fi, moving to adsb.lol when it cannot be reached) or **Local**, [your own receiver](#using-your-own-receiver). adsb.lol allows 500 readings a day without a key, which is about forty minutes at one every five seconds; when it says they are spent, the panel reads adsb.fi until the time adsb.lol names. |
-| **Refresh every** | How often the feed is read. Below it, how long ago the last reading arrived, from where, and how many have failed in a row. |
+| **Position** | Its latitude and longitude. Each shows as you enter it; the place is used once it has both. |
+| **Feed** | Kept for each place, so home can read your own receiver and another place a public feed. Where positions come from: adsb.fi, adsb.lol, **Automatic** (adsb.fi, moving to adsb.lol when it cannot be reached) or **Local**, [your own receiver](#using-your-own-receiver). adsb.lol allows 500 readings a day without a key, which is about forty minutes at one every five seconds; when it says they are spent, the panel reads adsb.fi until the time adsb.lol names. |
+| **Refresh every** | How often the feed is read: down to 2 seconds for your own receiver, and no faster than 5 seconds for the public feeds whatever is set. Below it, how long ago the last reading arrived, from where, and how many have failed in a row. |
 | **Routes** | Look up the operator, type and route of an aircraft you open. |
 | **Photographs** | Fetch a photograph of an aircraft you open. |
 

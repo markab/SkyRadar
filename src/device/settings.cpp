@@ -75,11 +75,13 @@ void each_field(Store& io, Settings& s) {
   static const char* const SET[] = {"p0_set", "p1_set", "p2_set"};
   static const char* const LAT[] = {"p0_lat", "p1_lat", "p2_lat"};
   static const char* const LON[] = {"p0_lon", "p1_lon", "p2_lon"};
+  static const char* const FEED[] = {"p0_feed", "p1_feed", "p2_feed"};
   for (uint8_t i = 0; i < kPlaceCount; ++i) {
     io.text(NAME[i], s.places[i].name, sizeof(s.places[i].name));
     io.flag(SET[i], s.places[i].set);
     io.f64(LAT[i], s.places[i].lat);
     io.f64(LON[i], s.places[i].lon);
+    io.u8(FEED[i], s.places[i].feed);
   }
   io.u8("place", s.place);
   io.as_u8("feed", s.feed);
@@ -156,10 +158,10 @@ void make_sane(Settings& s) {
   if (static_cast<uint8_t>(s.feed) > 3) {
     s.feed = FeedChoice::Automatic;
   }
-  // 2 s for the owner's own receiver; the public feeds no faster than 5 s.
-  const uint16_t least_poll_s = s.feed == FeedChoice::Local ? 2 : 5;
-  if (s.poll_s < least_poll_s) {
-    s.poll_s = least_poll_s;
+  // 2 s is for the owner's own receiver. The setting is kept as it is for a
+  // place that reads a public feed: FeedPlan never reads those faster than 5 s.
+  if (s.poll_s < 2) {
+    s.poll_s = 2;
   }
   places_make_sane(s);
   if (s.max_ac < 10) {

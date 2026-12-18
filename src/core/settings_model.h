@@ -28,8 +28,12 @@ struct Place {
   bool set = false;
   double lat = 0;
   double lon = 0;
+  // The feed read at this place (a FeedChoice): the owner's receiver at home,
+  // a public feed elsewhere. kPlaceFeedUnset until one has been stored.
+  uint8_t feed = 255;
 };
 constexpr uint8_t kPlaceCount = 3;
+constexpr uint8_t kPlaceFeedUnset = 255;
 
 struct Settings {
   // Display: the same keys and defaults as SigenStorPanel.
@@ -109,6 +113,7 @@ inline void places_store(Settings& s) {
   p.set = s.has_home;
   p.lat = s.home_lat;
   p.lon = s.home_lon;
+  p.feed = static_cast<uint8_t>(s.feed);
 }
 
 // Makes the home fields those of the place in use.
@@ -120,6 +125,9 @@ inline void places_apply(Settings& s) {
   s.has_home = p.set;
   s.home_lat = p.set ? p.lat : 0;
   s.home_lon = p.set ? p.lon : 0;
+  if (p.feed <= 3) {
+    s.feed = static_cast<FeedChoice>(p.feed);
+  }
 }
 
 // Whatever was stored, three usable places. Settings saved before there were
@@ -132,6 +140,10 @@ inline void places_make_sane(Settings& s) {
       p.set = false;
     }
     any = any || p.set;
+    // Saved before each place had its own feed: all take the one there was.
+    if (p.feed > 3) {
+      p.feed = static_cast<uint8_t>(s.feed);
+    }
   }
   const bool home_ok = s.has_home && s.home_lat >= -90 && s.home_lat <= 90 &&
                        s.home_lon >= -180 && s.home_lon <= 180;

@@ -72,6 +72,9 @@ lv_obj_t* s_al_emerg = nullptr;
 lv_obj_t* s_lat_value = nullptr;
 lv_obj_t* s_lon_value = nullptr;
 lv_obj_t* s_feed = nullptr;
+// A coordinate typed for a place that does not yet have both.
+bool s_lat_typed = false;
+bool s_lon_typed = false;
 lv_obj_t* s_places = nullptr;
 lv_obj_t* s_place_name = nullptr;
 // The selector's map: LVGL keeps the pointers, so the text has to stay put.
@@ -235,13 +238,18 @@ void refresh() {
   lv_btnmatrix_set_btn_ctrl(s_places, s_cfg.place, LV_BTNMATRIX_CTRL_CHECKED);
   const char* place_name = s_cfg.places[s_cfg.place].name;
   lv_label_set_text(s_place_name, place_name[0] != '\0' ? place_name : "Tap to set");
-  if (s_cfg.has_home) {
+  // Each shows as soon as it is typed, though the place is not one until
+  // both are there.
+  if (s_cfg.has_home || s_lat_typed) {
     format_coordinate(value, sizeof(value), s_cfg.home_lat, 'N', 'S');
     lv_label_set_text(s_lat_value, value);
+  } else {
+    lv_label_set_text(s_lat_value, "Tap to set");
+  }
+  if (s_cfg.has_home || s_lon_typed) {
     format_coordinate(value, sizeof(value), s_cfg.home_lon, 'E', 'W');
     lv_label_set_text(s_lon_value, value);
   } else {
-    lv_label_set_text(s_lat_value, "Tap to set");
     lv_label_set_text(s_lon_value, "Tap to set");
   }
   lv_btnmatrix_set_btn_ctrl(s_feed, static_cast<uint16_t>(s_cfg.feed), LV_BTNMATRIX_CTRL_CHECKED);
@@ -253,7 +261,9 @@ void refresh() {
                     : s_cfg.feed == FeedChoice::AdsbLol
                           ? "adsb.lol allows 500 readings a day. When they are spent, adsb.fi is read."
                           : "Automatic reads adsb.fi and moves to adsb.lol when it cannot be reached.");
-  const int poll = nearest_step(POLL_STEPS, s_cfg.poll_s);
+  // What is set is kept for a place with a receiver; a public feed is shown,
+  // and read, no faster than 5 s.
+  const int poll = nearest_step(POLL_STEPS, !local && s_cfg.poll_s < 5 ? 5 : s_cfg.poll_s);
   set_slider(s_poll, poll);
   format_step(value, sizeof(value), POLL_STEPS[poll]);
   lv_label_set_text(s_poll_value, value);
@@ -385,6 +395,7 @@ void on_place(lv_event_t* /*event*/) {
   places_store(s_cfg);
   s_cfg.place = static_cast<uint8_t>(picked);
   places_apply(s_cfg);
+  s_lat_typed = s_lon_typed = false;
   save();
   refresh();
 }
@@ -395,7 +406,8 @@ void on_feed(lv_event_t* /*event*/) {
     return;
   }
   s_cfg.feed = static_cast<FeedChoice>(picked);
-  online_least_poll();
+  // Kept with the place in use: another place may read another feed.
+  places_store(s_cfg);
   save();
   refresh();
   // Local with no address is no feed at all: ask for it at once.
@@ -451,7 +463,9 @@ bool save_latitude(const char* value, char* error, size_t error_size) {
     return false;
   }
   s_cfg.home_lat = strtod(value, nullptr);
-  // A latitude alone is half a place: wait for the longitude the first time.
+  s_lat_typed = true;
+  // One alone is half a place: it is shown, and saved when the other arrives.
+  if (s_lon_typed) s_cfg.has_home = true;
   if (s_cfg.has_home) {
     save();
   }
@@ -466,15 +480,18 @@ bool save_longitude(const char* value, char* error, size_t error_size) {
     return false;
   }
   s_cfg.home_lon = strtod(value, nullptr);
-  s_cfg.has_home = true;
-  save();
+  s_lon_typed = true;
+  if (s_lat_typed) s_cfg.has_home = true;
+  if (s_cfg.has_home) {
+    save();
+  }
   refresh();
   return true;
 }
 
 void open_coordinate(bool latitude) {
   char initial[20] = "";
-  if (s_cfg.has_home) {
+  if (s_cfg.has_home || (latitude ? s_lat_typed : s_lon_typed)) {
     snprintf(initial, sizeof(initial), "%.4f", latitude ? s_cfg.home_lat : s_cfg.home_lon);
   }
   keypad_open(latitude ? "LATITUDE" : "LONGITUDE", initial, KeypadMode::Signed,
@@ -782,6 +799,7 @@ void data_build_page(lv_obj_t* tile) {
 
 void radar_set(const Settings& settings) {
   s_cfg = settings;
+  s_lat_typed = s_lon_typed = false;
   refresh();
 }
 

@@ -673,6 +673,27 @@ void test_places() {
   check(!strcmp(place_label(old, 0), "Home") && !strcmp(place_label(old, 1), "Not set"),
         "the first place is Home, an empty one is Not set");
 
+  {
+    // Each place has its own feed. Settings from before take the one there was.
+    Settings fed;
+    fed.feed = FeedChoice::Local;
+    places_make_sane(fed);
+    check(fed.places[0].feed == static_cast<uint8_t>(FeedChoice::Local) &&
+              fed.places[2].feed == static_cast<uint8_t>(FeedChoice::Local) && fed.feed == FeedChoice::Local,
+          "places saved without a feed take the feed there was");
+    places_store(fed);
+    fed.place = 1;
+    places_apply(fed);
+    fed.feed = FeedChoice::AdsbFi;
+    places_store(fed);
+    fed.place = 0;
+    places_apply(fed);
+    check(fed.feed == FeedChoice::Local, "back at the first place, its own feed");
+    fed.place = 1;
+    places_apply(fed);
+    check(fed.feed == FeedChoice::AdsbFi, "and the second place keeps the one chosen there");
+  }
+
   // The places win over a stale home, and the one in use is what the radar reads.
   Settings st;
   st.has_home = true;
