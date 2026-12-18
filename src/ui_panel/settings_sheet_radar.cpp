@@ -751,7 +751,14 @@ void data_build_page(lv_obj_t* tile) {
   lv_obj_set_style_pad_row(left, 6, LV_PART_MAIN);
   caption(left, "LOCATION");
   s_places = segmented(left, s_place_map, LV_PCT(100), on_place);
-  lv_obj_set_height(s_places, 86);
+  // Six buttons, each its own, not one bar cut in six.
+  lv_obj_set_height(s_places, 92);
+  lv_obj_set_style_bg_opa(s_places, LV_OPA_TRANSP, LV_PART_MAIN);
+  lv_obj_set_style_pad_all(s_places, 0, LV_PART_MAIN);
+  lv_obj_set_style_pad_gap(s_places, 8, LV_PART_MAIN);
+  lv_obj_set_style_bg_opa(s_places, LV_OPA_COVER, LV_PART_ITEMS);
+  lv_obj_set_style_bg_color(s_places, lv_color_hex(COLOUR_CONTROL), LV_PART_ITEMS);
+  lv_obj_set_style_radius(s_places, 12, LV_PART_ITEMS);
   {
     // The name, and beside it the button that empties the place.
     lv_obj_t* line = row(left);

@@ -680,10 +680,14 @@ void test_places() {
     // Each place has its own feed. Settings from before take the one there was.
     Settings fed;
     fed.feed = FeedChoice::Local;
+    fed.places[0].set = true;
+    fed.places[0].lat = 52.1;
+    fed.places[0].lon = 1.0;
     places_make_sane(fed);
-    check(fed.places[0].feed == static_cast<uint8_t>(FeedChoice::Local) &&
-              fed.places[2].feed == static_cast<uint8_t>(FeedChoice::Local) && fed.feed == FeedChoice::Local,
-          "places saved without a feed take the feed there was");
+    check(fed.places[0].feed == static_cast<uint8_t>(FeedChoice::Local) && fed.feed == FeedChoice::Local,
+          "a place saved without a feed takes the feed there was");
+    check(fed.places[2].feed == static_cast<uint8_t>(FeedChoice::Automatic),
+          "a place that is not set starts on Automatic");
     places_store(fed);
     fed.place = 1;
     places_apply(fed);
@@ -706,6 +710,7 @@ void test_places() {
     places_make_sane(six);
     check(six.has_home && six.home_lat == 57.5 && !strcmp(place_label(six, 5), "Far"), "the sixth place is a place");
     place_clear(six);
+    check(six.feed == FeedChoice::Automatic, "a cleared place is back on Automatic");
     check(!six.has_home && !six.places[5].set && !strcmp(place_label(six, 5), "Not set") && six.places[0].set,
           "clearing empties the place in use and leaves the others");
   }

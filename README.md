@@ -238,7 +238,7 @@ and updates. A ↻ marks the one that needs a restart.
 A new panel starts with the screen at 50% (20% dimmed after 30 seconds), the backlight off
 overnight from 22:00 to 07:00, every sound on at 50%, a 100 nm radar on the coloured map
 with symbols by type and aircraft on the ground hidden, the military alert within 25 nm
-repeating every 15 seconds three times, and adsb.fi read every 10 seconds.
+repeating every 15 seconds three times, and the Automatic feed read every 10 seconds.
 
 ### Display
 
@@ -325,7 +325,7 @@ The network in use with its signal, address and channel, the saved networks with
 
 | Option | What it does |
 |---|---|
-| **Location** | Six places the radar can be centred on. Tap one to use it. **Clear**, tapped twice, empties the one in use. |
+| **Location** | Six places the radar can be centred on. Tap one to use it. **Clear**, tapped twice, empties the one in use. A place with no position starts on the Automatic feed. |
 | **Name** | What the place in use is called, in up to ten characters. |
 | **Position** | Its latitude and longitude. Each shows as you enter it; the place is used once it has both. |
 | **Feed** | Kept for each place, so home can read your own receiver and another place a public feed. Where positions come from: adsb.fi, adsb.lol, **Automatic** (adsb.fi, moving to adsb.lol when it cannot be reached) or **Local**, [your own receiver](#using-your-own-receiver). adsb.lol allows 500 readings a day without a key, which is about forty minutes at one every five seconds; when it says they are spent, the panel reads adsb.fi until the time adsb.lol names. |

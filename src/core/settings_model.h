@@ -89,7 +89,7 @@ struct Settings {
   double home_lon = 0;
   Place places[kPlaceCount] = {{"Home", false, 0, 0}};
   uint8_t place = 0;           // which of them is in use
-  FeedChoice feed = FeedChoice::AdsbFi;
+  FeedChoice feed = FeedChoice::Automatic;
   uint16_t poll_s = 10;
   // The receiver's address for FeedChoice::Local: "adsbpi.lan:8080", or a
   // whole path when aircraft.json is somewhere unusual. No "http://".
@@ -129,13 +129,16 @@ inline void places_apply(Settings& s) {
   }
 }
 
-// Empties the place in use: no name, no position. Its feed stays.
+// Empties the place in use: no name, no position, and the feed a place that
+// is not set starts on.
 inline void place_clear(Settings& s) {
   Place& p = s.places[s.place < kPlaceCount ? s.place : 0];
   p.name[0] = '\0';
   p.set = false;
   p.lat = 0;
   p.lon = 0;
+  p.feed = static_cast<uint8_t>(FeedChoice::Automatic);
+  s.feed = FeedChoice::Automatic;
   s.has_home = false;
   s.home_lat = 0;
   s.home_lon = 0;
@@ -151,9 +154,10 @@ inline void places_make_sane(Settings& s) {
       p.set = false;
     }
     any = any || p.set;
-    // Saved before each place had its own feed: all take the one there was.
+    // Saved before each place had its own feed: a place that is set takes the
+    // one there was, and one that is not starts on Automatic.
     if (p.feed > 3) {
-      p.feed = static_cast<uint8_t>(s.feed);
+      p.feed = static_cast<uint8_t>(p.set ? s.feed : FeedChoice::Automatic);
     }
   }
   const bool home_ok = s.has_home && s.home_lat >= -90 && s.home_lat <= 90 &&

@@ -189,6 +189,14 @@ void settings_begin() {
   } else {
     Serial.println("[settings] NVS would not open; running on the defaults");
   }
+  // A place with no position has no feed of its own yet: Automatic, until it
+  // is given one. Only here, at start, so a feed picked before the position
+  // is typed is not taken away again.
+  for (Place& place : s_settings.places) {
+    if (!place.set) {
+      place.feed = static_cast<uint8_t>(FeedChoice::Automatic);
+    }
+  }
   make_sane(s_settings);
   publish();
   Serial.printf("[settings] home %s, range %u nm, feed %u, every %u s, military alert %s within %u nm\n",
