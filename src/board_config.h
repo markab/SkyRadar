@@ -12,6 +12,6 @@
 // One repo, one version. tools/package_release.sh greps this file for this
 // line. Do not change it without the owner's say-so: a bumped version on main
 // is what fielded panels install.
-#define PUCK_FW_VERSION "0.2.5"
+#define PUCK_FW_VERSION "0.2.6"
 
 #include "board_crowpanel_90.h"  // Elecrow CrowPanel Advanced 9" ESP32-P4 (1024x600), V1.x

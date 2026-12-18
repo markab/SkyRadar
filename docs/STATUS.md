@@ -1,6 +1,6 @@
 # Where the build stands
 
-Last updated 2026-12-18, at version 0.2.5. [`PLAN.md`](PLAN.md) is the
+Last updated 2026-12-18, at version 0.2.6. [`PLAN.md`](PLAN.md) is the
 original design; this page says where the build stands. The README is the up-to-date
 description of what the panel does; the list under "What is built" below was written
 before the first release and is kept as a record.
@@ -15,7 +15,7 @@ the releases in this repository. The V2.0 firmware is built by the same pipeline
 
 | Check | Result |
 |---|---|
-| Logic self-test (`skyradar-sim --selftest`) | 210 checks, 0 failed |
+| Logic self-test (`skyradar-sim --selftest`) | 212 checks, 0 failed |
 | Simulator screenshots (`--shot`) | Every screen written, with tap checks on the range and Route buttons; see `docs/img/` |
 | Live feed through the simulator (`--live`) | adsb.fi read and drawn; routes from adsbdb; rain from RainViewer |
 | Firmware build (`pio run -e panel -e panel-v2`) | Both compile and link. RAM 24 %, flash 34 % |
