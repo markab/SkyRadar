@@ -138,8 +138,7 @@ void crash_build_modal(lv_obj_t* root) {
   caption(box, "LAST CRASH");
   s_body = text(box, FONT_TEXT, PUCK_COLOUR_TEXT, "");
   lv_obj_set_style_text_line_space(s_body, 6, LV_PART_MAIN);
-  hint(box, "Take a photo of this screen: the addresses are looked up against this build "
-            "on a computer.");
+  hint(box, "If the screen crashes take a picture of this screen and send it to the developer.");
 
   lv_obj_t* buttons = row(box);
   lv_obj_set_flex_align(buttons, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
