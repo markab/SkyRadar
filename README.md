@@ -7,13 +7,12 @@ list beside it, the details and a photograph of any aircraft you tap, a mode tha
 one aircraft, a moving map that follows one flight anywhere in the world, and an alert
 when a military aircraft or an emergency comes into range.
 
-<p align="center"><img src="docs/img/sim-main.png" width="820" alt="The radar, with the list of aircraft beside it"></p>
+<p align="center"><img src="docs/img/sim-main-fresh.png" width="820" alt="The radar, with the list of aircraft beside it"></p>
 
-> **Status: built, not yet proven on the panel.** Every screen runs in the desktop
-> simulator, against invented traffic and against the live feeds, and the firmware
-> compiles for both generations of the board. It has not yet run on the hardware. The
-> pictures here are from the simulator, which draws the same screens with the same code.
-> [`docs/STATUS.md`](docs/STATUS.md) says exactly what has and has not been checked.
+> **Status: in daily use on a V1.x board, and updated over WiFi from this repository's
+> releases.** The V2.0 firmware is built by the same pipeline but has not yet been run on
+> a V2.0 board. The pictures here are from the desktop simulator, which draws the same
+> screens with the same code.
 
 ## Contents
 
@@ -36,18 +35,20 @@ when a military aircraft or an emergency comes into range.
 
 ## What it does
 
-- **Radar** centred on the location you choose, north up, with range rings, coastline, country borders
-  and airports. Seven ranges from 5 to 250 nautical miles. Aircraft are coloured by
-  altitude and leave trails.
+- **Radar** centred on the location you choose, north up, with range rings, a map of
+  land, sea and country borders, and airports. Seven ranges from 5 to 250 nautical miles.
+  Aircraft are coloured by altitude, drawn as an outline of their kind, and leave trails.
+- **Rain radar** from RainViewer under the aircraft, if you switch it on.
 - **List** of what is in range, nearest first, with altitude, speed, distance and bearing.
-- **Details** of any aircraft: operator, type, registration, route, and a photograph
-  credited to its photographer.
+- **Details** of any aircraft: operator, type, registration, route, the altitude it is
+  climbing or descending to, and a photograph credited to its photographer.
 - **Track** one aircraft on the radar, with its whole path since you chose it and an
   altitude profile.
 - **Follow** one flight on a moving map, from an aircraft on the radar or by searching
   for a callsign, flight number or registration anywhere in the world.
 - **Alerts** for military aircraft within a range you choose, and for emergency squawks,
-  with the aircraft pinned to the head of the list, a sound and the screen woken.
+  with the aircraft pinned to the head of the list, a sound and the screen lit.
+- **Six places** to centre the radar on, each with its own name and its own feed.
 - **Your own receiver** as the source, if you run one, with the community feed standing in
   when it stops answering.
 - **Everything is set on the panel.** WiFi, home location and every option are entered on
@@ -58,11 +59,18 @@ when a military aircraft or an emergency comes into range.
 
 ### Radar and list
 
-The radar is on the left and the list on the right. **+** and **−** at the top of the list change the range. An
-aircraft's colour is its altitude, from grey on the ground through orange, yellow and
-green to blue above 30,000 ft. Military aircraft are purple with a **MIL** tag; an
-emergency is red. Labels move to avoid each other. Tap an aircraft, on the radar or in
-the list, to open it.
+The radar is on the left and the list on the right. **+** and **−** at the top of the
+list change the range, on every screen, with the clock beside them. An aircraft's colour
+is its altitude, from grey on the ground through orange, yellow and green to blue above
+30,000 ft. Military aircraft are purple with a **MIL** tag; an emergency is red. Labels
+move to avoid each other. Tap an aircraft, on the radar or in the list, to open it.
+
+The outer ring is the range shown at the top of the list, and fills the radar's area. In
+the corner below it are the feed being read and how long ago ("adsb.fi · 2 s") and, with
+rain on, the age of the rain picture.
+
+Only aircraft are shown. Masts and other fixed obstacles that broadcast a position, and
+airport ground vehicles, are left out.
 
 <table>
 <tr>
@@ -72,17 +80,24 @@ the list, to open it.
 <tr><td align="center">10 nm</td><td align="center">250 nm</td></tr>
 </table>
 
-The map can be plain lines or shaded in **colour**, land against sea, and **rain** from
-RainViewer can be drawn under the aircraft. Both are under Settings, Radar.
+The map is shaded in **colour**, land against sea, or can be plain lines or off. **Rain**
+from RainViewer can be drawn under the aircraft. Both are under Settings, Radar.
 
 <p align="center"><img src="docs/img/sim-main-rain.png" width="720" alt="The radar with the coloured map and rain"></p>
 
-Aircraft can also be drawn as **symbols by type**: narrow-body and wide-body airliners,
+Aircraft are drawn as **symbols by type**: narrow-body and wide-body airliners,
 four-engined heavies, business jets, turboprops, light aircraft, gliders, helicopters,
-fast jets, military transports and balloons. The second line of each label can be the
-flight level or the aircraft type. Both are under Settings, Radar.
+fast jets, military transports and balloons. Switch that off for a plain arrowhead. The
+second line of each label can be the flight level or the aircraft type. Both are under
+Settings, Radar.
 
-<p align="center"><img src="docs/img/sim-main-symbols.png" width="720" alt="Aircraft drawn as symbols by type"></p>
+<table>
+<tr>
+<td><img src="docs/img/sim-main-symbols.png" alt="Aircraft drawn as symbols by type, labelled with their type"></td>
+<td><img src="docs/img/sim-main.png" alt="Plain arrowheads on the line map"></td>
+</tr>
+<tr><td align="center">Symbols by type, labels showing the type</td><td align="center">Arrowheads on the line map</td></tr>
+</table>
 
 ### An aircraft
 
@@ -93,7 +108,8 @@ squawk, and distance and bearing from home. Under the route, for an aircraft tha
 sends it, is where it is going next: "Climbing to 16,000 ft" is the altitude its crew has
 dialled into the autopilot, which is usually the level it has been cleared to. About half of
 aircraft send this, mostly airliners and business jets. The route and the airframe's details come
-from adsbdb. The photograph comes from planespotters.net and carries its photographer's
+from adsbdb. Names with accented letters are shown in plain letters ("Napoli"), because the
+panel's fonts carry no accents. The photograph comes from planespotters.net and carries its photographer's
 credit; **tap the photograph** for a QR code that opens its page on planespotters.net.
 
 <table>
@@ -162,9 +178,6 @@ A V1.0 board is not supported.
 
 ### 2. Flash the firmware
 
-> The installer page is not published yet. It goes live with the first release; until
-> then, see [Building it yourself](#building-it-yourself).
-
 Plug the panel's UART USB-C port into a computer, switch it on, and open the installer in
 **Chrome or Edge** on a desktop:
 
@@ -210,7 +223,9 @@ buttons, latitude then longitude, and enter them on the keypad. It can be anywhe
 home, an airport, somewhere you are visiting. Aircraft appear a few seconds later.
 
 The panel keeps six places. The first is called Home; give the others a name and a
-position and tap one at the top of the page to move the radar there.
+position and tap one at the top of the page to move the radar there. Each place also
+keeps its own **Feed**, so home can read your own receiver and the others a public feed.
+**Clear**, tapped twice, empties the place in use.
 
 <p align="center"><img src="docs/img/sim-settings-keypad.png" width="480" alt="Entering the latitude"></p>
 
@@ -218,7 +233,12 @@ position and tap one at the top of the page to move the radar there.
 
 **Swipe up** anywhere, or tap the small bar at the foot of the screen. Swipe down or tap
 **Done** to close. Changes take effect as you make them and are kept through restarts
-and updates. A ↻ marks the few that need a restart.
+and updates. A ↻ marks the one that needs a restart.
+
+A new panel starts with the screen at 50% (20% dimmed after 30 seconds), the backlight off
+overnight from 22:00 to 07:00, every sound on at 50%, a 100 nm radar on the coloured map
+with symbols by type and aircraft on the ground hidden, the military alert within 25 nm
+repeating every 15 seconds three times, and adsb.fi read every 10 seconds.
 
 ### Display
 
@@ -268,7 +288,7 @@ What the radar draws: the aircraft, and the map under them.
 | **Map** | Off, **Lines** (the coast and country borders) or **Colour** (the same, with the land and the sea faintly shaded). |
 | **Rain** | Rain radar from [RainViewer](https://www.rainviewer.com/) laid over the map, light to heavy as dim blue to lilac. It is read every ten minutes; the line under the feed ("RainViewer · 7 min") says how old it is. Radar reaches land and coasts, not mid-ocean, and is coarse closer in than about 25 nm. Off until switched on. |
 | **Range rings** | The distance rings and the cross through the centre. |
-| **Airports** | Mark airports on the radar. |
+| **Airports** | Mark airports on the radar: the large ones at any range, the smaller ones at 100 nm and closer. |
 | **Military airfields** | Mark military airfields on the radar. |
 
 ### View
@@ -321,7 +341,8 @@ The network in use with its signal, address and channel, the saved networks with
 |---|---|
 | **Performance** | How fast the screen is drawing, free memory, uptime, WiFi signal and the last reading. **Largest free block** is the biggest single piece of internal memory, which secure connections and the WiFi driver depend on. **Last restart** says why the panel last started. |
 | **Restart** | Restarts the panel. Tap twice: the first tap asks you to confirm. |
-| **Crash details** | The last crash the panel saved: which task, why, and the code addresses. |
+| **Crash details** | The last crash the panel saved: which task, why, and the code addresses. If the panel has restarted by itself, photograph this screen and send it to the developer. |
+| **Licence** | The licence SkyRadar is under, and those of the data and code it uses. |
 | **Firmware** | The version running, **Check now**, **Install** and **Check automatically**. See [Updates](#updates). |
 | **On the network** | The panel's name, IP address and WiFi MAC address. |
 | **Rename** ↻ | What the panel calls itself on your network. The default is `skyradar`, which answers as `skyradar.local`. |
@@ -376,9 +397,6 @@ panel. It is good but not complete, and it marks some civil-registered governmen
 aircraft too.
 
 ## Updates
-
-> No version has been released yet, so there is nothing for a panel to find. This is how
-> it works once there is.
 
 New versions are published on the [installer page](https://markab.github.io/SkyRadar/)
 and on this repository's Releases page, and the panel installs them over WiFi:
@@ -447,7 +465,7 @@ The same family's 10.1″ board runs the same platform code in
 
 | What | From | Notes |
 |---|---|---|
-| Aircraft positions | [adsb.fi](https://adsb.fi/), [adsb.lol](https://adsb.lol/), or your own receiver | Community feeds, free for personal, non-commercial use. Read no faster than once a second. |
+| Aircraft positions | [adsb.fi](https://adsb.fi/), [adsb.lol](https://adsb.lol/), or your own receiver | Community feeds, free for personal, non-commercial use. The panel reads them no faster than every 5 seconds; your own receiver down to every 2. |
 | Operator, type and route | [adsbdb](https://www.adsbdb.com/) | Asked only about an aircraft you open, or a flight you search for. Routes come from a table of callsigns and are sometimes out of date. |
 | Photographs | [planespotters.net](https://www.planespotters.net/) | Asked only about an aircraft you open. |
 | Rain radar | [RainViewer](https://www.rainviewer.com/) | Asked only with **Rain** on, for the map tiles under the radar. Free for personal use, with its name shown beside the data. |
@@ -498,6 +516,11 @@ firmware. Connected to a computer, the panel says so in its serial log at start-
 started it: a *power dip* points at the supply or cable, a *crash* or *watchdog* at the
 firmware. **Crash details** shows where; photograph it and open an issue.
 
+**Question marks in a name.** A name in a script the panel's fonts do not carry (Chinese,
+Arabic, Cyrillic) shows one `?` for each character. Accented Latin letters are shown plain.
+
+**An airport is missing.** Smaller airports are drawn at 100 nm and closer; zoom in.
+
 **The wrong route for a flight.** adsbdb keys routes on the callsign, and airlines reuse
 callsigns. The position is right; the route is the database's best guess.
 
@@ -545,6 +568,9 @@ build/skyradar-sim
 | `--follow FLIGHT` | Start by following a flight |
 | `--emergency` | Add a 7700 to the invented traffic |
 | `--symbols` | Draw aircraft as symbols by type |
+| `--colour` | The coloured map |
+| `--rain` | Rain over the map |
+| `--range NM` | Start at that range |
 | `--shot DIR` | Write a picture of every screen and exit |
 | `--selftest` | Run the logic checks and exit |
 

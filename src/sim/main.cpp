@@ -682,8 +682,14 @@ int shots(const char* dir) {
   app_ui_settings_changed();
   settle(3);
   shot(dir, "main_symbols");
-  s_settings.symbols_by_type = false;
+  // As a fresh panel draws it: symbols by type on the coloured map.
   s_settings.label_line = LabelLine::Level;
+  s_settings.map_fill = true;
+  app_ui_settings_changed();
+  settle(3);
+  shot(dir, "main_fresh");
+  s_settings.map_fill = false;
+  s_settings.symbols_by_type = false;
   s_settings.range_nm = 250;
   app_ui_settings_changed();
 

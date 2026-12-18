@@ -1,24 +1,26 @@
 # Where the build stands
 
-Last updated 2026-12-13, on the `dev` branch. [`PLAN.md`](PLAN.md) is the design; this page
-says how much of it exists, what was measured, and where the build departs from the plan.
+Last updated 2026-12-18, at version 0.2.4 with later work on `dev`. [`PLAN.md`](PLAN.md) is the
+original design; this page says where the build stands. The README is the up-to-date
+description of what the panel does; the list under "What is built" below was written
+before the first release and is kept as a record.
 
 ## In one paragraph
 
-The simulator is complete enough to use: radar, list, detail, tracking, alerts and the whole
-settings sheet run on a computer, against invented traffic or the real feeds. The firmware
-compiles for the ESP32-P4 (2.1 MB, 32 % of its slot) but **has never run on the panel**, because
-the panel has not arrived. Nothing about the 9-inch hardware is confirmed yet.
+SkyRadar runs daily on a V1.x CrowPanel Advanced 9-inch and updates itself over WiFi from
+the releases in this repository. The V2.0 firmware is built by the same pipeline and
+**has not been run on a V2.0 board**.
 
 ## What has been checked, and how
 
 | Check | Result |
 |---|---|
-| Logic self-test (`skyradar-sim --selftest`) | 72 checks, 0 failed |
-| Simulator screenshots (`--shot`) | 18 screens written and looked at; see `docs/img/` |
-| Live feed through the simulator (`--live`) | adsb.fi read and drawn; a route looked up from adsbdb |
-| Firmware build (`pio run -e panel`) | Compiles and links. RAM 23 %, flash 32 % |
-| On the panel | **Nothing yet** |
+| Logic self-test (`skyradar-sim --selftest`) | 210 checks, 0 failed |
+| Simulator screenshots (`--shot`) | Every screen written, with tap checks on the range and Route buttons; see `docs/img/` |
+| Live feed through the simulator (`--live`) | adsb.fi read and drawn; routes from adsbdb; rain from RainViewer |
+| Firmware build (`pio run -e panel -e panel-v2`) | Both compile and link. RAM 24 %, flash 34 % |
+| On a V1.x panel | In daily use; releases installed over WiFi |
+| On a V2.0 panel | **Nothing yet** |
 
 ## What is built
 
