@@ -59,7 +59,7 @@ struct Settings {
   bool show_borders = true;
   bool follow_route = false;   // Follow opens on the whole route, when it is known
   bool show_rain = false;      // rain radar from RainViewer, over the map
-  bool map_fill = false;       // the land and the sea in colour, with the coast shown
+  bool map_fill = true;        // the land and the sea in colour, with the coast shown
   bool show_airports = true;
   bool show_bases = false;     // military airfields
   bool show_labels = true;

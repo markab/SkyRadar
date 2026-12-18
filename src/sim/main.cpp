@@ -799,6 +799,7 @@ int shots(const char* dir) {
     s_settings.range_nm = fresh.range_nm;
     s_settings.symbols_by_type = fresh.symbols_by_type;
     s_settings.show_ground = fresh.show_ground;
+    s_settings.map_fill = fresh.map_fill;
   }
   sheet_bridge_push();
 
@@ -904,11 +905,12 @@ int main(int argc, char** argv) {
     }
   }
 
-  // The pictures are of a busy 50 nm scope with plain darts and the aircraft
-  // on the ground shown, whatever a fresh panel starts with.
+  // The pictures are of a busy 50 nm scope with plain darts, the aircraft on
+  // the ground shown and the map in lines, whatever a fresh panel starts with.
   s_settings.range_nm = 50;
   s_settings.symbols_by_type = false;
   s_settings.show_ground = true;
+  s_settings.map_fill = false;
 
   // The sample home is the first of the three places; a second shows the selector.
   places_make_sane(s_settings);
