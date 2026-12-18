@@ -1,3 +1,4 @@
+#include "core/plain_text.h"
 #include "core/rain.h"
 #include "rain_fixture.h"
 #include "core/settings_model.h"
@@ -698,6 +699,21 @@ void test_places() {
   check(!st.places[2].set && st.place == 0 && !st.has_home, "a bad place and a bad choice are dropped");
 }
 
+void test_plain_text() {
+  char out[32];
+  plain_text(out, "N\xC3\xA1poli", 99);
+  check(strcmp(out, "Napoli") == 0, "an accented letter becomes its plain one");
+  plain_text(out, "Andr\xC3\xA1s So\xC3\xB3s", 99);
+  check(strcmp(out, "Andras Soos") == 0, "a photographer's name reads without question marks");
+  plain_text(out, "K\xC3\xB8" "benhavn Stra\xC3\x9F" "e \xC5\x81\xC3\xB3\x64\xC5\xBA", 99);
+  check(strcmp(out, "Kobenhavn Strasse Lodz") == 0, "letters with no accent to drop have a plain form too");
+  plain_text(out, "\xE6\x9D\xB1\xE4\xBA\xAC X", 99);
+  check(strcmp(out, "?? X") == 0, "one question mark for each character with no plain form");
+  char small[4];
+  plain_text(small, "\xC3\x86\xC3\x86", 99);
+  check(strcmp(small, "AEA") == 0, "never past the end of the buffer");
+}
+
 void test_route_frame() {
   const geo::LatLon lhr{51.4706, -0.46194}, jfk{40.6398, -73.7789}, syd{-33.9461, 151.1772}, edi{55.95, -3.3725};
   geo::LatLon mid;
@@ -790,6 +806,7 @@ void test_rain() {
 
 int selftest_run() {
   test_rain();
+  test_plain_text();
   test_route_frame();
   test_places();
   test_geo();

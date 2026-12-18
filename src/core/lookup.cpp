@@ -1,4 +1,5 @@
 #include "lookup.h"
+#include "plain_text.h"
 
 #include <ctype.h>
 #include <stdio.h>
@@ -15,12 +16,7 @@ void copy_text(char (&dest)[N], const char* text) {
   if (text == nullptr) {
     return;
   }
-  size_t n = 0;
-  for (; text[n] != '\0' && n < N - 1; ++n) {
-    const unsigned char c = static_cast<unsigned char>(text[n]);
-    dest[n] = (c >= 0x20 && c < 0x7F) ? static_cast<char>(c) : '?';
-  }
-  dest[n] = '\0';
+  plain_text(dest, text, static_cast<size_t>(-1));
 }
 
 // A callsign as it goes in an address: letters and digits only.

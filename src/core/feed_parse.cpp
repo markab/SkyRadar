@@ -1,5 +1,7 @@
 #include "feed_parse.h"
 
+#include "plain_text.h"
+
 #include <stdlib.h>
 #include <string.h>
 
@@ -43,13 +45,8 @@ void copy_trimmed(char (&dest)[N], const char* text) {
   while (*text == ' ') ++text;
   size_t n = strlen(text);
   while (n > 0 && text[n - 1] == ' ') --n;
-  if (n > N - 1) n = N - 1;
-  // The fonts carry ASCII; anything else becomes '?' rather than a blank box.
-  for (size_t i = 0; i < n; ++i) {
-    const unsigned char c = static_cast<unsigned char>(text[i]);
-    dest[i] = (c >= 0x20 && c < 0x7F) ? static_cast<char>(c) : '?';
-  }
-  dest[n] = '\0';
+  // The fonts carry ASCII: see plain_text.h.
+  plain_text(dest, text, n);
 }
 
 }  // namespace

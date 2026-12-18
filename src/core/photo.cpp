@@ -23,6 +23,7 @@
 #pragma GCC diagnostic ignored "-Wmissing-field-initializers"
 #endif
 #include "third_party/stb/stb_image.h"
+#include "plain_text.h"
 #if defined(__GNUC__)
 #pragma GCC diagnostic pop
 #endif
@@ -38,12 +39,7 @@ constexpr int MAX_SIDE = 1600;
 // ASCII only: the panel's fonts carry nothing else.
 template <size_t N>
 void copy_text(char (&dest)[N], const char* text) {
-  size_t n = 0;
-  for (; text != nullptr && text[n] != '\0' && n < N - 1; ++n) {
-    const unsigned char c = static_cast<unsigned char>(text[n]);
-    dest[n] = (c >= 0x20 && c < 0x7F) ? static_cast<char>(c) : '?';
-  }
-  dest[n] = '\0';
+  plain_text(dest, text, static_cast<size_t>(-1));
 }
 
 }  // namespace
