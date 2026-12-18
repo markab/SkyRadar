@@ -96,7 +96,7 @@ void sound_build_page(lv_obj_t* tile) {
   caption(left, "ALERTS");
   switch_for(left, "Military alert", &s_military);
   switch_for(left, "Emergency", &s_emergency);
-  hint(left, "Switching one on plays it. What sets an alert off is on the Alerts tab.");
+  hint(left, "Enable alert sounds, configure alerts in the Alerts tab.");
 
   lv_obj_t* right = card(body, 360, CARD_H);
   caption(right, "PANEL");

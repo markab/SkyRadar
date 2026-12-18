@@ -260,7 +260,9 @@ void refresh() {
                     local ? "adsb.fi stands in when it does not answer."
                     : s_cfg.feed == FeedChoice::AdsbLol
                           ? "adsb.lol allows 500 readings a day. When they are spent, adsb.fi is read."
-                          : "Automatic reads adsb.fi and moves to adsb.lol when it cannot be reached.");
+                          : s_cfg.feed == FeedChoice::AdsbFi
+                              ? "adsb.fi alone is read. Automatic moves to adsb.lol when it cannot be reached."
+                              : "Automatic reads adsb.fi and moves to adsb.lol when it cannot be reached.");
   // What is set is kept for a place with a receiver; a public feed is shown,
   // and read, no faster than 5 s.
   const int poll = nearest_step(POLL_STEPS, !local && s_cfg.poll_s < 5 ? 5 : s_cfg.poll_s);
@@ -724,9 +726,6 @@ void alerts_build_page(lv_obj_t* tile) {
   lv_label_set_text(detail(right, "7500"), "Hijack");
   lv_label_set_text(detail(right, "7600"), "Radio failure");
   lv_label_set_text(detail(right, "7700"), "Emergency");
-  spacer(right);
-  hint(right, "Quiet hours and empty room: when off, the screen stays dark then, nothing "
-              "alerts and nothing is downloaded. When on, an alert lights the screen for a while.");
 }
 
 void data_build_page(lv_obj_t* tile) {

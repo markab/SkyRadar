@@ -35,7 +35,7 @@ the panel has not arrived. Nothing about the 9-inch hardware is confirmed yet.
   emergency squawks 7500, 7600 and 7700. A banner, a pulsing edge, a sound, and the screen
   woken. Once for each aircraft, or repeated every 5, 15 or 30 minutes.
 - **Settings sheet**, ported from SigenStorPanel: Display (brightness, dimming, room sensor,
-  overnight hours, upside down), Sound, Radar, Alerts, WiFi (pick a network and type its
+  overnight hours), Sound, Radar, Alerts, WiFi (pick a network and type its
   password on the glass), Data (home location, feed, refresh, time zone) and Device (figures,
   updates, restart, crash details).
 - **Your own receiver** as the feed: "Local" on the Data page, and the receiver's name or

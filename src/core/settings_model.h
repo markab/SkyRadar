@@ -37,22 +37,21 @@ constexpr uint8_t kPlaceFeedUnset = 255;
 
 struct Settings {
   // Display: the same keys and defaults as SigenStorPanel.
-  uint8_t bright = 120;        // 0..255 in use
-  uint8_t dim_bright = 60;     // 0..255 dimmed
+  uint8_t bright = 128;        // 0..255 in use: 50%
+  uint8_t dim_bright = 51;     // 0..255 dimmed: 20%
   uint16_t dim_s = 30;         // 0 = never
-  uint16_t pres_off_s = 300;   // room sensor: off when empty for; 0 = never
-  bool off_set = false;        // overnight backlight off
-  uint16_t off_start = 22 * 60 + 30;  // minutes after midnight
+  uint16_t pres_off_s = 120;   // room sensor: off when empty for; 0 = never
+  bool off_set = true;         // overnight backlight off
+  uint16_t off_start = 22 * 60;  // minutes after midnight
   uint16_t off_end = 7 * 60;
-  uint8_t orient = 0;          // 0 or 2 (upside down)
   char tz[40] = "Europe/London";
 
   // Sound.
-  uint8_t snd_vol = 40;        // 0..100, 0 = off
-  uint8_t sound_mask = kCueStartup | kCueTap | kCueMilitary | kCueEmergency;
+  uint8_t snd_vol = 50;        // 0..100, 0 = off
+  uint8_t sound_mask = kCueStartup | kCueTap | kCueMilitary | kCueEmergency | kCueNewAircraft;
 
   // Radar.
-  uint16_t range_nm = 50;
+  uint16_t range_nm = 100;
   Units units = Units::Aviation;
   bool show_rings = true;
   bool show_sweep = false;
@@ -65,8 +64,8 @@ struct Settings {
   bool show_bases = false;     // military airfields
   bool show_labels = true;
   LabelLine label_line = LabelLine::Level;
-  bool show_ground = true;
-  bool symbols_by_type = false;   // an outline for the kind of aircraft, not the plain dart
+  bool show_ground = false;
+  bool symbols_by_type = true;    // an outline for the kind of aircraft, not the plain dart
   Trails trails = Trails::Short;
   int32_t alt_min_ft = 0;      // 0 = no lower limit
   int32_t alt_max_ft = 0;      // 0 = no upper limit
@@ -76,7 +75,7 @@ struct Settings {
   // Alerts.
   bool al_mil = true;
   uint16_t al_mil_nm = 25;     // 0 = anywhere on the radar
-  uint16_t al_repeat_s = 0;    // seconds; 0 = once for each aircraft
+  uint16_t al_repeat_s = 15;   // seconds; 0 = once for each aircraft
   uint8_t al_repeat_n = 3;     // how many times it repeats; 0 = for as long as it stays
   bool al_quiet = false;       // alert in the overnight hours too; off, the feed is not read then
   bool al_empty = false;       // the same for a room the sensor finds empty
@@ -90,8 +89,8 @@ struct Settings {
   double home_lon = 0;
   Place places[kPlaceCount] = {{"Home", false, 0, 0}, {}, {}};
   uint8_t place = 0;           // which of them is in use
-  FeedChoice feed = FeedChoice::Automatic;
-  uint16_t poll_s = 5;
+  FeedChoice feed = FeedChoice::AdsbFi;
+  uint16_t poll_s = 10;
   // The receiver's address for FeedChoice::Local: "adsbpi.lan:8080", or a
   // whole path when aircraft.json is somewhere unusual. No "http://".
   char local_host[64] = "";

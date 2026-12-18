@@ -25,7 +25,6 @@ void on_display(const SheetDisplay& display) {
   st.off_set = display.screen_off_set;
   st.off_start = display.screen_off_start_min;
   st.off_end = display.screen_off_end_min;
-  st.orient = display.flipped ? 2 : 0;
   st.pres_off_s = static_cast<uint16_t>(display.presence_off_after_s);
   changed();
 }
@@ -114,7 +113,6 @@ void sheet_bridge_push() {
   display.screen_off_set = st.off_set;
   display.screen_off_start_min = st.off_start;
   display.screen_off_end_min = st.off_end;
-  display.flipped = st.orient == 2;
   display.presence_off_after_s = st.pres_off_s;
   settings_sheet_set_display(display);
 

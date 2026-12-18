@@ -620,14 +620,14 @@ void setup() {
   log_stage("settings");
 
   lv_init();
-  if (!display_begin(settings_get().orient)) {
+  if (!display_begin(0)) {
     Serial.println("[boot] display bring-up failed, halting");
     while (true) {
       delay(1000);
     }
   }
   touch_begin();
-  touch_set_orientation(settings_get().orient);
+  touch_set_orientation(0);
   log_stage("display");
 
   power_begin();

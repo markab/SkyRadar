@@ -792,6 +792,14 @@ int shots(const char* dir) {
   s_settings.range_nm = 50;
   app_ui_settings_changed();
   s_settings.al_mil = true;
+  // The settings pages show what a fresh panel starts with, not the scope
+  // arranged for the pictures above.
+  {
+    const Settings fresh;
+    s_settings.range_nm = fresh.range_nm;
+    s_settings.symbols_by_type = fresh.symbols_by_type;
+    s_settings.show_ground = fresh.show_ground;
+  }
   sheet_bridge_push();
 
   // The settings sheet, a page at a time, then the screens that lie over it.
@@ -895,6 +903,12 @@ int main(int argc, char** argv) {
       return 2;
     }
   }
+
+  // The pictures are of a busy 50 nm scope with plain darts and the aircraft
+  // on the ground shown, whatever a fresh panel starts with.
+  s_settings.range_nm = 50;
+  s_settings.symbols_by_type = false;
+  s_settings.show_ground = true;
 
   // The sample home is the first of the three places; a second shows the selector.
   places_make_sane(s_settings);

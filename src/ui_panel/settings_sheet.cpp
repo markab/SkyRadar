@@ -21,7 +21,6 @@ constexpr uint16_t TIME_STEP_MIN = 15;
 
 // Changes that only take effect at the next boot.
 enum RestartReason : uint8_t {
-  RESTART_FLIP = 1u << 0,
   RESTART_NAME = 1u << 1,
 };
 
@@ -34,8 +33,6 @@ SheetDevice s_device;
 
 // What the device booted with, so a change that is put back clears its
 // "restart to apply" rather than leaving it standing.
-bool s_have_boot_display = false;
-bool s_boot_flipped = false;
 
 bool s_open = false;
 SheetPage s_page = SheetPage::Display;
@@ -64,7 +61,6 @@ lv_obj_t* s_off_switch = nullptr;
 lv_obj_t* s_off_times = nullptr;
 lv_obj_t* s_off_start = nullptr;
 lv_obj_t* s_off_end = nullptr;
-lv_obj_t* s_flip_switch = nullptr;
 lv_obj_t* s_room = nullptr;
 lv_obj_t* s_room_value = nullptr;
 lv_obj_t* s_room_status = nullptr;
@@ -169,9 +165,6 @@ lv_obj_t* s_device_dot = nullptr;
 
 void refresh_restart_bar() {
   uint8_t reasons = 0;
-  if (s_have_boot_display && s_display.flipped != s_boot_flipped) {
-    reasons |= RESTART_FLIP;
-  }
   if (s_device.host_pending) {
     reasons |= RESTART_NAME;
   }
@@ -181,11 +174,6 @@ void refresh_restart_bar() {
   }
   char line[96] = "Restart to apply:";
   const char* separator = " ";
-  if (reasons & RESTART_FLIP) {
-    strncat(line, separator, sizeof(line) - strlen(line) - 1);
-    strncat(line, "upside down", sizeof(line) - strlen(line) - 1);
-    separator = ", ";
-  }
   if (reasons & RESTART_NAME) {
     strncat(line, separator, sizeof(line) - strlen(line) - 1);
     strncat(line, "device name", sizeof(line) - strlen(line) - 1);
@@ -242,8 +230,6 @@ void refresh_display() {
   lv_label_set_text(s_off_end, value);
   lv_obj_set_style_opa(s_off_times, s_display.screen_off_set ? LV_OPA_COVER : LV_OPA_40,
                        LV_PART_MAIN);
-
-  set_checked(s_flip_switch, s_display.flipped);
 
   const int room_step = nearest_step(ROOM_EMPTY_STEPS, s_display.presence_off_after_s);
   if (!lv_obj_has_state(s_room, LV_STATE_PRESSED)) {
@@ -522,12 +508,6 @@ void on_room(lv_event_t* event) {
   refresh_display();
 }
 
-void on_flip(lv_event_t* /*event*/) {
-  s_display.flipped = lv_obj_has_state(s_flip_switch, LV_STATE_CHECKED);
-  save_display();
-  refresh_display();
-}
-
 void on_forget(lv_event_t* event) {
   const intptr_t i = reinterpret_cast<intptr_t>(lv_event_get_user_data(event));
   if (!confirmed(s_saved_forget[i], "Forget?")) {
@@ -728,14 +708,8 @@ void build_display(lv_obj_t* tile) {
   lv_obj_set_style_pad_row(s_off_times, 8, LV_PART_MAIN);
   time_stepper(s_off_times, "FROM", 0, &s_off_start);
   time_stepper(s_off_times, "UNTIL", 2, &s_off_end);
-  hint(right, "A touch lights it again for a while.");
+  hint(right, "Touch to wake when off.");
   time_zone_build(right);
-  spacer(right);
-  divider(right);
-  caption(right, "MOUNTING");
-  s_flip_switch = labelled_toggle(right, "Upside down");
-  lv_obj_add_event_cb(s_flip_switch, on_flip, LV_EVENT_VALUE_CHANGED, nullptr);
-  hint(right, "For the cable at the top.");
 }
 
 void build_wifi(lv_obj_t* tile) {
@@ -1443,10 +1417,6 @@ void settings_sheet_create(lv_obj_t* parent, const SheetActions& actions) {
 
 void settings_sheet_set_display(const SheetDisplay& display) {
   s_display = display;
-  if (!s_have_boot_display) {
-    s_have_boot_display = true;
-    s_boot_flipped = display.flipped;
-  }
   refresh_display();
 }
 

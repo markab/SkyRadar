@@ -320,7 +320,6 @@ characters or fewer. Sliders write on release, switches at once; there is no Sav
 | `off_set` | Bool | false | Display | Overnight backlight-off window enabled |
 | `off_start` | UShort | 0 (the sheet shows 22:30 until set) | Display | Window start, minutes after local midnight |
 | `off_end` | UShort | 0 (the sheet shows 07:00 until set) | Display | Window end |
-| `orient` | UChar | 0 | Display | 0 or 2 quarter turns (upside down); needs a restart |
 | `tz` | String | `Europe/London` | Display | Time zone, chosen from a list (3.7) |
 | `snd_vol` | UChar | 40 | Sound | Volume 0..100 in fives; 0 is Off |
 | `snd_mask` | UChar | `0x0F` | Sound | Bit per cue: 0 When it starts, 1 Taps, 2 Military alert, 3 Emergency, 4 New aircraft (off by default). The Preview cue (6.6) has no switch |

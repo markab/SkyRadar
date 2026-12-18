@@ -144,6 +144,8 @@ void test_feed_plan() {
   check(!strcmp(url, "https://api.adsb.lol/v2/point/51.2800/-0.7800/62"), "adsb.lol address");
 
   st = Settings();
+  st.feed = FeedChoice::Automatic;
+  st.poll_s = 5;
   FeedPlan plan;
   check(plan.provider(st, 0) == FeedProvider::AdsbFi && plan.wait_ms(st) == 5000, "automatic starts on adsb.fi at the set interval");
   plan.failed(st, FeedProvider::AdsbFi, 0, 1000);
@@ -530,6 +532,7 @@ void test_store() {
 void test_alerts() {
   Settings st;
   st.al_mil_nm = 25;
+  st.al_repeat_s = 0;
   AlertEngine engine;
   std::vector<Aircraft> list;
   Settings* using_settings = nullptr;

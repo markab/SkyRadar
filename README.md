@@ -230,9 +230,8 @@ and updates. A ↻ marks the few that need a restart.
 | **Dimmed** | How dim it goes when left alone. |
 | **Dim after** | How long without a touch before it dims, or never. |
 | **Off when empty for** | With the optional [room sensor](#room-sensor-optional): how long the room must be empty before the backlight goes off. Someone walking in brings it back. Below the slider is what the sensor sees now. |
-| **Overnight: Backlight off, From, Until** | Hours when the backlight is off completely. A touch lights it for a while. |
+| **Overnight: Backlight off, From, Until** | Hours when the backlight is off completely. Touch to wake it when off. |
 | **Time zone** | For the clock, the overnight hours and arrival times. |
-| **Upside down** ↻ | For hanging the panel with the cable at the top. |
 
 ### Sound
 
@@ -248,7 +247,7 @@ is which.
 | **Emergency** | Three quick high notes, twice. |
 | **When it starts** | Four rising notes at start-up. Heard when nobody restarted it, it means the panel restarted by itself. |
 | **Taps** | A soft tick for each tap. |
-| **New aircraft** | A soft tick each time an aircraft comes on to the radar. Off by default. |
+| **New aircraft** | A soft tick each time an aircraft comes on to the radar. |
 
 Sounds stay silent in the overnight hours, while the room sensor sees nobody, and during
 an update, unless alerts are allowed then (see [Alerts](#alerts)).

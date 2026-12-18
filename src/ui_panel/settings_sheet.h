@@ -40,7 +40,6 @@ struct SheetDisplay {
   bool screen_off_set = false;
   uint16_t screen_off_start_min = 22 * 60 + 30;
   uint16_t screen_off_end_min = 7 * 60;
-  bool flipped = false;  // upside down; applies on the next boot
   // With a presence sensor: backlight off after nobody is seen for this long.
   uint32_t presence_off_after_s = 300;  // 0: never
 };

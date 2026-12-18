@@ -31,7 +31,6 @@ void each_field(Store& io, Settings& s) {
   io.flag("off_set", s.off_set);
   io.u16("off_start", s.off_start);
   io.u16("off_end", s.off_end);
-  io.u8("orient", s.orient);
   io.text("tz", s.tz, sizeof(s.tz));
 
   io.u8("snd_vol", s.snd_vol);
@@ -130,9 +129,6 @@ struct Writer {
 
 // Whatever flash held, the rest of the firmware is handed values it can use.
 void make_sane(Settings& s) {
-  if (s.orient != 0 && s.orient != 2) {
-    s.orient = 0;
-  }
   if (s.off_start >= 1440) {
     s.off_start = 22 * 60 + 30;
   }
