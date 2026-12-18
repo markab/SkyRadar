@@ -527,6 +527,21 @@ void test_store() {
   fixes.clear();
   store.apply(fixes, 21000 + 61000);
   check(store.all().empty(), "aircraft expire after a minute unseen");
+
+  // Back from following a flight: nothing was read for ten minutes, and the
+  // aircraft still listed must not join their old tails to where they are now.
+  AircraftStore gap;
+  gap.set_home(home);
+  for (int t = 0; t <= 10; t += 2) {
+    fixes.clear();
+    mock_traffic(home, t, {}, &fixes);
+    gap.apply(fixes, 1000 + t * 1000);
+  }
+  fixes.clear();
+  mock_traffic(home, 610, {}, &fixes);
+  gap.apply(fixes, 1000 + 610 * 1000);
+  const Aircraft* back = gap.find(0x400A17);
+  check(back && back->trail_len == 1, "a tail starts again after a long gap");
 }
 
 void test_alerts() {

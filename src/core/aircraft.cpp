@@ -56,6 +56,13 @@ void AircraftStore::apply(const std::vector<AircraftFix>& fixes, uint32_t now_ms
       ac = &list_.back();
       ac->first_ms = now_ms;
     }
+    // Not listed for a while (following a flight, or the screen was dark):
+    // the old tail ends far from here, and joining the two would draw a long
+    // straight line across the scope. Start the tail again.
+    if (ac->trail_len > 0 && now_ms - ac->seen_ms > kExpireMs) {
+      ac->trail_len = 0;
+      if (ac->hex == focus_) track_.clear();
+    }
     const bool moved = ac->trail_len == 0 || fabs(ac->lat - fix.lat) > 1e-5 ||
                        fabs(ac->lon - fix.lon) > 1e-5;
     // Keep what an earlier poll knew when this one leaves a field out.
