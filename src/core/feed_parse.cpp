@@ -94,6 +94,10 @@ FeedParseResult feed_parse(const char* body, size_t length, std::vector<Aircraft
     copy_trimmed(fix.type, entry["t"] | "");
     copy_trimmed(fix.desc, entry["desc"] | "");
     copy_trimmed(fix.category, entry["category"] | "");
+    // C1 to C5 are not aircraft: airport vehicles, and masts and other fixed
+    // obstacles that broadcast for the benefit of those who are (two sit by
+    // Aberdeen, at 800 ft for ever).
+    if (fix.category[0] == 'C' && fix.category[1] >= '1' && fix.category[1] <= '5') continue;
 
     // alt_baro is a number, or the string "ground".
     JsonVariantConst alt = entry["alt_baro"];

@@ -414,6 +414,14 @@ void test_symbols() {
   std::vector<AircraftFix> fixes;
   check(feed_parse(body, strlen(body), &fixes).ok && fixes.size() == 1 && !strcmp(fixes[0].category, "A7"),
         "the feed's category is kept");
+  {
+    const char* mast = "{\"now\":1,\"ac\":[{\"hex\":\"424a71\",\"flight\":\"ID424A71\",\"r\":\"TWR\",\"t\":\"TWR\","
+                       "\"category\":\"C3\",\"alt_baro\":800,\"lat\":57.17,\"lon\":-2.24},"
+                       "{\"hex\":\"400001\",\"category\":\"C0\",\"alt_baro\":800,\"lat\":57.17,\"lon\":-2.24}]}";
+    std::vector<AircraftFix> kept;
+    check(feed_parse(mast, strlen(mast), &kept).ok && kept.size() == 1 && kept[0].hex == 0x400001,
+          "a mast that broadcasts is not an aircraft; an unknown category still is");
+  }
 }
 
 void test_local_feed() {
