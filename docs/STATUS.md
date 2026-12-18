@@ -1,6 +1,6 @@
 # Where the build stands
 
-Last updated 2026-12-18, at version 0.2.4 with later work on `dev`. [`PLAN.md`](PLAN.md) is the
+Last updated 2026-12-18, at version 0.2.5. [`PLAN.md`](PLAN.md) is the
 original design; this page says where the build stands. The README is the up-to-date
 description of what the panel does; the list under "What is built" below was written
 before the first release and is kept as a record.
