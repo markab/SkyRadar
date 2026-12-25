@@ -1,6 +1,7 @@
 #include "app_ui.h"
 
 #include <math.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -19,6 +20,7 @@ enum class Mode : uint8_t { List, Detail, Tracking, Follow };
 
 AircraftStore* s_store = nullptr;
 Settings* s_settings = nullptr;
+void refresh_place_button();
 AlertEngine* s_alerts = nullptr;
 const AppHost* s_host = nullptr;
 
@@ -842,6 +844,7 @@ void show_page(Mode mode) {
   show(s_d_follow, !s_follow_detail);
   show(s_track_page, mode == Mode::Tracking);
   show(s_follow_page, mode == Mode::Follow && !s_follow_detail);
+  refresh_place_button();
   s_last_panel_ms = 0;
   s_last_radar_ms = 0;
   s_seen_generation = 0xFFFFFFFF;
@@ -951,6 +954,7 @@ void refresh_chrome() {
     set_text(s_clock, "");
   }
   refresh_banner();
+  refresh_place_button();
   const bool banner = !lv_obj_has_flag(s_banner, LV_OBJ_FLAG_HIDDEN);
   for (lv_obj_t* obj : {s_feed_dot, s_feed_label}) {
     if (banner) lv_obj_add_flag(obj, LV_OBJ_FLAG_HIDDEN);
@@ -958,6 +962,102 @@ void refresh_chrome() {
   }
   // The banner lies over the settings handle: one or the other.
   set_hidden(s_handle, banner);
+}
+
+// ----------------------------------------------------------------- places ---
+// A small button at the top left of the scope drops down the places that are
+// set. Picking one moves the radar there and closes the list; a tap anywhere
+// else closes it.
+
+lv_obj_t* s_place_btn = nullptr;
+lv_obj_t* s_place_catcher = nullptr;  // the list, and the glass that closes it
+
+int places_set() {
+  int n = 0;
+  for (const Place& p : s_settings->places) n += p.set ? 1 : 0;
+  return n;
+}
+
+void close_place_menu() {
+  if (s_place_catcher) lv_obj_del_async(s_place_catcher);
+  s_place_catcher = nullptr;
+}
+
+void on_place_pick(lv_event_t* e) {
+  const uint8_t index = static_cast<uint8_t>(reinterpret_cast<uintptr_t>(lv_event_get_user_data(e)));
+  close_place_menu();
+  Settings& st = *s_settings;
+  if (index >= kPlaceCount || index == st.place || !st.places[index].set) return;
+  places_store(st);
+  st.place = index;
+  places_apply(st);
+  if (s_host && s_host->settings_changed) s_host->settings_changed();
+  app_ui_settings_changed();
+}
+
+void open_place_menu(lv_event_t*) {
+  if (s_place_catcher) {
+    close_place_menu();
+    return;
+  }
+  constexpr lv_coord_t kRowH = 52, kMenuW = 220;
+  s_place_catcher = plain(lv_layer_top(), 0, 0, 1024, 600);
+  lv_obj_add_flag(s_place_catcher, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_add_event_cb(s_place_catcher, [](lv_event_t*) { close_place_menu(); }, LV_EVENT_CLICKED, nullptr);
+  lv_obj_t* menu = plain(s_place_catcher, 16, 68, kMenuW, kRowH * places_set());
+  lv_obj_set_style_bg_color(menu, theme::colour(theme::kCard), 0);
+  lv_obj_set_style_bg_opa(menu, LV_OPA_COVER, 0);
+  lv_obj_set_style_radius(menu, 14, 0);
+  lv_obj_set_style_border_width(menu, 1, 0);
+  lv_obj_set_style_border_color(menu, theme::colour(theme::kControl), 0);
+  lv_obj_set_style_clip_corner(menu, true, 0);
+  lv_obj_add_flag(menu, LV_OBJ_FLAG_CLICKABLE);  // a tap between rows keeps it open
+  int row = 0;
+  for (uint8_t i = 0; i < kPlaceCount; ++i) {
+    if (!s_settings->places[i].set) continue;
+    lv_obj_t* item = plain(menu, 0, row * kRowH, kMenuW, kRowH);
+    lv_obj_set_style_bg_color(item, theme::colour(theme::kControl), LV_STATE_PRESSED);
+    lv_obj_set_style_bg_opa(item, LV_OPA_COVER, LV_STATE_PRESSED);
+    lv_obj_add_flag(item, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(item, on_place_pick, LV_EVENT_CLICKED, reinterpret_cast<void*>(static_cast<uintptr_t>(i)));
+    lv_obj_t* name = text(item, 20, 0, 20, i == s_settings->place ? theme::kAccent : theme::kText,
+                          place_label(*s_settings, i));
+    lv_obj_align(name, LV_ALIGN_LEFT_MID, 20, 0);
+    if (row) hairline(menu, 0, row * kRowH, kMenuW);
+    ++row;
+  }
+}
+
+// A location arrow, pointing up and to the right.
+void draw_place_icon(lv_event_t* e) {
+  lv_area_t area;
+  lv_obj_get_coords(lv_event_get_target(e), &area);
+  const float cx = (area.x1 + area.x2) / 2.0f - 1.0f, cy = (area.y1 + area.y2) / 2.0f + 1.0f;
+  // Pointing up, then turned 45 degrees clockwise.
+  const float shape[4][2] = {{0, -11}, {-8, 9}, {0, 4}, {8, 9}};
+  lv_point_t p[4];
+  const float c = 0.70710678f;
+  for (int k = 0; k < 4; ++k) {
+    const float x = shape[k][0], y = shape[k][1];
+    p[k].x = static_cast<lv_coord_t>(lroundf(cx + x * c - y * c));
+    p[k].y = static_cast<lv_coord_t>(lroundf(cy + x * c + y * c));
+  }
+  lv_draw_rect_dsc_t dsc;
+  lv_draw_rect_dsc_init(&dsc);
+  dsc.bg_color = theme::colour(theme::kText);
+  // Two halves either side of the notch: each is convex.
+  const lv_point_t left[3] = {p[0], p[1], p[2]}, right[3] = {p[0], p[2], p[3]};
+  lv_draw_polygon(lv_event_get_draw_ctx(e), &dsc, left, 3);
+  lv_draw_polygon(lv_event_get_draw_ctx(e), &dsc, right, 3);
+}
+
+// Shown with two places or more to move between, and only on the radar and
+// the aircraft details: not while one aircraft is tracked or followed.
+void refresh_place_button() {
+  if (!s_place_btn) return;
+  const bool shown = s_mode != Mode::Follow && s_mode != Mode::Tracking && places_set() >= 2;
+  set_hidden(s_place_btn, !shown);
+  if (!shown) close_place_menu();
 }
 
 void build(lv_obj_t* screen) {
@@ -993,6 +1093,10 @@ void build(lv_obj_t* screen) {
   s_range_label = text(screen, kPanelX + 72, 22, 20, theme::kText);
   lv_obj_set_width(s_range_label, 96);
   lv_obj_set_style_text_align(s_range_label, LV_TEXT_ALIGN_CENTER, 0);
+
+  s_place_btn = button(screen, 16, 16, 44, 44, "", theme::kControl, open_place_menu);
+  lv_obj_set_ext_click_area(s_place_btn, 8);
+  lv_obj_add_event_cb(s_place_btn, draw_place_icon, LV_EVENT_DRAW_POST, nullptr);
 
   lv_obj_t* legend = plain(screen, 388, 30, 200, 30);
   lv_obj_add_event_cb(legend, legend_draw, LV_EVENT_DRAW_MAIN, nullptr);

@@ -688,6 +688,40 @@ int shots(const char* dir) {
   app_ui_settings_changed();
   settle(3);
   shot(dir, "main_fresh");
+  // The places list, dropped from the button at the top left of the scope.
+  {
+    lv_point_t at{38, 38};
+    lv_obj_t* hit = lv_indev_search_obj(lv_scr_act(), &at);
+    if (!hit || lv_obj_get_width(hit) != 44) printf("[sim] TAP FAILS: main, places button\n");
+    else lv_event_send(hit, LV_EVENT_CLICKED, nullptr);
+    settle(2);
+    shot(dir, "main_places");
+    lv_point_t row{100, 94};
+    lv_obj_t* item = lv_indev_search_obj(lv_layer_top(), &row);
+    if (!item || lv_obj_get_width(item) != 220) printf("[sim] TAP FAILS: main, first place in the list\n");
+    lv_point_t away{500, 300};
+    lv_obj_t* glass = lv_indev_search_obj(lv_layer_top(), &away);
+    if (glass) lv_event_send(glass, LV_EVENT_CLICKED, nullptr);
+    else printf("[sim] TAP FAILS: main, nothing closes the places list\n");
+    settle(2);
+    if (lv_indev_search_obj(lv_layer_top(), &away)) printf("[sim] TAP FAILS: main, the places list stays open\n");
+    // Picking the second place moves to it and closes the list.
+    lv_obj_t* button = lv_indev_search_obj(lv_scr_act(), &at);
+    if (button) lv_event_send(button, LV_EVENT_CLICKED, nullptr);
+    settle(2);
+    lv_point_t second{100, 146};
+    lv_obj_t* caravan = lv_indev_search_obj(lv_layer_top(), &second);
+    if (caravan) lv_event_send(caravan, LV_EVENT_CLICKED, nullptr);
+    settle(2);
+    if (s_settings.place != 1 || s_settings.home_lat != s_settings.places[1].lat ||
+        lv_indev_search_obj(lv_layer_top(), &away))
+      printf("[sim] TAP FAILS: main, picking a place from the list\n");
+    places_store(s_settings);
+    s_settings.place = 0;
+    places_apply(s_settings);
+    app_ui_settings_changed();
+    settle(2);
+  }
   s_settings.map_fill = false;
   s_settings.symbols_by_type = false;
   s_settings.range_nm = 250;

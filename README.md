@@ -48,7 +48,8 @@ when a military aircraft or an emergency comes into range.
   for a callsign, flight number or registration anywhere in the world.
 - **Alerts** for military aircraft within a range you choose, and for emergency squawks,
   with the aircraft pinned to the head of the list, a sound and the screen lit.
-- **Six places** to centre the radar on, each with its own name and its own feed.
+- **Six places** to centre the radar on, each with its own name and its own feed, picked
+  from a small button on the radar.
 - **Your own receiver** as the source, if you run one, with the community feed standing in
   when it stops answering.
 - **Everything is set on the panel.** WiFi, home location and every option are entered on
@@ -228,6 +229,13 @@ keeps its own **Feed**, so home can read your own receiver and the others a publ
 **Clear**, tapped twice, empties the place in use.
 
 <p align="center"><img src="docs/img/sim-settings-keypad.png" width="480" alt="Entering the latitude"></p>
+
+Once two places are set, a small button with a location arrow sits at the top left of the
+radar. Tap it for a list of the places that are set, the one in use in blue. Tap a place
+and the radar moves there at once; tap anywhere else to close the list. The button is not
+shown while an aircraft is tracked or followed.
+
+<p align="center"><img src="docs/img/sim-main-places.png" width="720" alt="The list of places dropped down from the button at the top left of the radar"></p>
 
 ## Settings
 
