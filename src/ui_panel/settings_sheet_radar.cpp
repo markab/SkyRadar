@@ -57,6 +57,7 @@ lv_obj_t* s_show_labels = nullptr;
 lv_obj_t* s_symbols = nullptr;
 lv_obj_t* s_show_ground = nullptr;
 lv_obj_t* s_mil_only = nullptr;
+lv_obj_t* s_mil_first = nullptr;
 
 // Alerts.
 lv_obj_t* s_al_mil = nullptr;
@@ -104,7 +105,8 @@ const Flag FLAGS[] = {
     {&s_show_airports, &Settings::show_airports}, {&s_show_bases, &Settings::show_bases},
     {&s_symbols, &Settings::symbols_by_type},
     {&s_show_labels, &Settings::show_labels},   {&s_show_ground, &Settings::show_ground},
-    {&s_mil_only, &Settings::mil_only},         {&s_al_mil, &Settings::al_mil},
+    {&s_mil_only, &Settings::mil_only},         {&s_mil_first, &Settings::mil_first},
+    {&s_al_mil, &Settings::al_mil},
     {&s_al_quiet, &Settings::al_quiet},
     {&s_al_empty, &Settings::al_empty},
     {&s_al_emerg, &Settings::al_emerg},         {&s_routes, &Settings::routes_on},
@@ -701,6 +703,7 @@ void view_build_page(lv_obj_t* tile) {
   s_max_ac = side_slider(left, "Most aircraft", last_index(MAX_AIRCRAFT_STEPS), 200,
                          &s_max_ac_value, on_max_ac);
   flag_row(left, "Military only", &s_mil_only);
+  flag_row(left, "Military first in the list", &s_mil_first);
 
   lv_obj_t* right = card(body, 360, CARD_H);
   lv_obj_set_style_pad_row(right, 10, LV_PART_MAIN);

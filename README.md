@@ -312,6 +312,7 @@ How far the radar looks, which aircraft it shows, and how Follow opens.
 | **Altitude** | Show only aircraft between two altitudes. |
 | **Most aircraft** | A ceiling on how many are drawn and listed, nearest first, up to 500. When it is leaving some out, the list header says so ("nearest 200 shown"). |
 | **Military only** | Hide everything else. |
+| **Military first in the list** | Every military aircraft in range heads the list, nearest first, after any aircraft with an alert; the rest follow by distance. |
 | **Follow: Opens at** | **Aircraft** keeps a followed flight at the centre of the map. **Route** opens on the whole route when it is known. Either way the Route button on the Follow page switches between the two. |
 
 ### Alerts

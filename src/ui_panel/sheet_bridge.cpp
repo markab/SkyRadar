@@ -65,6 +65,7 @@ void on_settings(const Settings& from) {
   st.symbols_by_type = from.symbols_by_type;
   st.show_ground = from.show_ground;
   st.mil_only = from.mil_only;
+  st.mil_first = from.mil_first;
   st.al_mil = from.al_mil;
   st.al_mil_nm = from.al_mil_nm;
   st.al_repeat_s = from.al_repeat_s;

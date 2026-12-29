@@ -54,6 +54,7 @@ void each_field(Store& io, Settings& s) {
   io.i32("alt_min", s.alt_min_ft);
   io.i32("alt_max", s.alt_max_ft);
   io.flag("mil_only", s.mil_only);
+  io.flag("mil_first", s.mil_first);
   io.u16("max_ac", s.max_ac);
 
   io.flag("al_mil", s.al_mil);

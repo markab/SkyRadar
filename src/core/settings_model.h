@@ -70,6 +70,7 @@ struct Settings {
   int32_t alt_min_ft = 0;      // 0 = no lower limit
   int32_t alt_max_ft = 0;      // 0 = no upper limit
   bool mil_only = false;
+  bool mil_first = false;      // military lead the list, after any alert
   uint16_t max_ac = 200;       // the nearest this many are shown; 0 = no limit
 
   // Alerts.

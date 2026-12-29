@@ -386,11 +386,18 @@ void rebuild_rows() {
   // Aircraft in an alert state lead the list, whatever their distance.
   for (const Aircraft& ac : s_store->all())
     if (s_alerts->is_active(ac.hex)) s_rows.push_back(ac.hex);
+  // Then, if the owner wants, every military aircraft in range, nearest
+  // first: they are not held back by "Most aircraft".
+  const bool mil_first = s_settings->mil_first;
+  if (mil_first)
+    for (const Aircraft& ac : s_store->all())
+      if (ac.military && ac.dist_nm <= range && passes_filters(ac) && !s_alerts->is_active(ac.hex))
+        s_rows.push_back(ac.hex);
   int within = 0;
   for (const Aircraft& ac : s_store->all()) {
     if (ac.dist_nm > range || !passes_filters(ac)) continue;
     ++within;
-    if (s_alerts->is_active(ac.hex)) continue;
+    if (s_alerts->is_active(ac.hex) || (mil_first && ac.military)) continue;
     if (s_settings->max_ac == 0 || static_cast<int>(s_rows.size()) < s_settings->max_ac) s_rows.push_back(ac.hex);
   }
   while (s_row_objs.size() < s_rows.size()) {

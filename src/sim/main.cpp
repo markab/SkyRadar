@@ -688,6 +688,14 @@ int shots(const char* dir) {
   app_ui_settings_changed();
   settle(3);
   shot(dir, "main_fresh");
+  // Military first in the list: RRR4521 leads, nearer aircraft below it.
+  s_settings.mil_first = true;
+  app_ui_settings_changed();
+  settle(3);
+  shot(dir, "main_mil_first");
+  s_settings.mil_first = false;
+  app_ui_settings_changed();
+  settle(3);
   // The places list, dropped from the button at the top left of the scope.
   {
     lv_point_t at{38, 38};
