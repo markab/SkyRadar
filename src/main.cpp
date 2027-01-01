@@ -368,6 +368,7 @@ void push_device() {
              "photographs %d KB, rain %d KB, update checks %d KB.",
              static_cast<unsigned>(largest_low / 1024), h, m, during,
              kb(kept[0]), kb(kept[1]), kb(kept[2]), kb(kept[3]), kb(kept[4]), kb(kept[5]));
+    crash_report_keep_memory(device.memory);
   }
   device.psram_free = heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
   device.psram_total = heap_caps_get_total_size(MALLOC_CAP_SPIRAM);

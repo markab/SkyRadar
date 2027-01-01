@@ -171,6 +171,9 @@ struct SheetCrash {
   uint32_t mtval = 0;
   uint32_t stack[SHEET_CRASH_STACK] = {};  // likely return addresses, nearest first
   uint8_t stack_count = 0;
+  // The memory record as it stood just before this start (SheetDevice::memory),
+  // kept through the restart or crash; empty after a power cut.
+  char memory_before[200] = {};
 };
 
 // What the Sound page holds: the volume and which cues are on (kCue bits).

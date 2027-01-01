@@ -17,3 +17,6 @@ void crash_report_read(SheetCrash* out);
 // Before a restart the panel makes itself for want of memory: the next start
 // then reads as LowMemory rather than as a plain restart.
 void crash_report_mark_low_memory();
+
+// The memory record of this run, kept where the next start can read it.
+void crash_report_keep_memory(const char* text);

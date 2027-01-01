@@ -20,6 +20,8 @@ SheetCrash s_crash;
 lv_obj_t* s_modal = nullptr;
 lv_obj_t* s_body = nullptr;
 lv_obj_t* s_memory = nullptr;
+lv_obj_t* s_before_caption = nullptr;
+lv_obj_t* s_before = nullptr;
 
 void refresh() {
   if (s_body == nullptr) {
@@ -28,6 +30,12 @@ void refresh() {
   if (s_memory != nullptr) {
     const char* memory = device_memory_report();
     lv_label_set_text(s_memory, memory[0] != '\0' ? memory : "--");
+  }
+  if (s_before != nullptr) {
+    const bool kept = s_crash.memory_before[0] != '\0';
+    lv_label_set_text(s_before, kept ? s_crash.memory_before : "");
+    set_hidden(s_before, !kept);
+    set_hidden(s_before_caption, !kept);
   }
   char text[640];
   size_t used = 0;
@@ -141,14 +149,17 @@ void crash_build_modal(lv_obj_t* root) {
   lv_obj_center(box);
   lv_obj_set_style_border_width(box, 1, LV_PART_MAIN);
   lv_obj_set_style_border_color(box, lv_color_hex(COLOUR_CONTROL), LV_PART_MAIN);
-  lv_obj_set_style_pad_row(box, 14, LV_PART_MAIN);
+  lv_obj_set_style_pad_row(box, 8, LV_PART_MAIN);
 
   caption(box, "LAST CRASH");
   s_body = text(box, FONT_TEXT, PUCK_COLOUR_TEXT, "");
-  lv_obj_set_style_text_line_space(s_body, 6, LV_PART_MAIN);
+  lv_obj_set_style_text_line_space(s_body, 3, LV_PART_MAIN);
   caption(box, "INTERNAL RAM SINCE START");
   s_memory = text(box, FONT_TEXT, PUCK_COLOUR_TEXT, "");
-  lv_obj_set_style_text_line_space(s_memory, 6, LV_PART_MAIN);
+  lv_obj_set_style_text_line_space(s_memory, 3, LV_PART_MAIN);
+  s_before_caption = caption(box, "INTERNAL RAM BEFORE THE LAST RESTART");
+  s_before = text(box, FONT_TEXT, PUCK_COLOUR_TEXT, "");
+  lv_obj_set_style_text_line_space(s_before, 3, LV_PART_MAIN);
   hint(box, "If the screen crashes take a picture of this screen and send it to the developer.");
 
   lv_obj_t* buttons = row(box);

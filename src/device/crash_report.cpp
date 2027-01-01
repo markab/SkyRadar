@@ -25,6 +25,12 @@ namespace {
 constexpr uint32_t kLowMemoryMark = 0x4C4F4D45;  // "LOME"
 RTC_NOINIT_ATTR uint32_t s_restart_mark;
 
+// The memory record, copied here every second: RTC memory outlives a restart
+// and a crash, though not a power cut. The mark says the text is ours.
+constexpr uint32_t kMemoryMark = 0x4D454D52;  // "MEMR"
+RTC_NOINIT_ATTR uint32_t s_memory_mark;
+RTC_NOINIT_ATTR char s_memory[200];
+
 SheetRestart restart_reason() {
   const bool marked = s_restart_mark == kLowMemoryMark;
   s_restart_mark = 0;
@@ -71,6 +77,12 @@ bool is_code(uint32_t address) {
 void crash_report_read(SheetCrash* out) {
   *out = SheetCrash{};
   out->restart = restart_reason();
+  if (s_memory_mark == kMemoryMark && out->restart != SheetRestart::PowerOn) {
+    s_memory[sizeof(s_memory) - 1] = '\0';
+    snprintf(out->memory_before, sizeof(out->memory_before), "%s", s_memory);
+    Serial.printf("[crash] memory before this start: %s\n", out->memory_before);
+  }
+  s_memory_mark = 0;
   Serial.printf("[crash] started after: reset reason %d\n", static_cast<int>(esp_reset_reason()));
 
   if (esp_core_dump_image_check() != ESP_OK) {
@@ -127,4 +139,9 @@ void crash_report_read(SheetCrash* out) {
 
 void crash_report_mark_low_memory() {
   s_restart_mark = kLowMemoryMark;
+}
+
+void crash_report_keep_memory(const char* text) {
+  snprintf(s_memory, sizeof(s_memory), "%s", text);
+  s_memory_mark = kMemoryMark;
 }

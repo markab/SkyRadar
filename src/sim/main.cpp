@@ -900,6 +900,28 @@ int shots(const char* dir) {
   settings_sheet_show_entry(SheetEntry::DeviceName);
   shot(dir, "settings_device_name");
   settings_sheet_close(false);
+  // The crash view at its fullest: a crash saved, and the memory record from
+  // before the restart as well as since.
+  {
+    SheetCrash crash;
+    crash.restart = SheetRestart::Crash;
+    crash.saved = true;
+    crash.this_build = true;
+    snprintf(crash.build, sizeof crash.build, "4e72aa091c3d5e6f");
+    snprintf(crash.task, sizeof crash.task, "sdio_rx_buf");
+    crash.mcause = 2;
+    crash.pc = 0x4ff087d6;
+    crash.ra = 0x4ff0878c;
+    crash.sp = 0x4ff38670;
+    const uint32_t stack[] = {0x4ff11266, 0x4ff0a13e, 0x4ff0f886, 0x4fc1a058,
+                              0x4ff017c2, 0x4ff0a220, 0x40048f60, 0x400bbdc8};
+    for (uint32_t word : stack) crash.stack[crash.stack_count++] = word;
+    snprintf(crash.memory_before, sizeof crash.memory_before,
+             "Largest block fell to 2 KB at 7 h 48 min, during a photograph.\n"
+             "Kept by readings 3 KB, follow 0 KB, lookups 1 KB,\n"
+             "photographs 61 KB, rain 0 KB, update checks 2 KB.");
+    settings_sheet_set_crash(crash);
+  }
   settings_sheet_open(SheetPage::Device, false);
   settings_sheet_show_crash();
   shot(dir, "settings_crash");
