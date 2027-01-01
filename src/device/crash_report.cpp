@@ -2,6 +2,7 @@
 
 #include <Arduino.h>
 #include <esp_app_desc.h>
+#include <esp_attr.h>
 #include <esp_core_dump.h>
 #include <esp_system.h>
 #include <soc/soc.h>
@@ -20,12 +21,18 @@ extern "C" char _iram_text_end[];
 
 namespace {
 
+// Survives a software restart; anything at power on. Read once, then cleared.
+constexpr uint32_t kLowMemoryMark = 0x4C4F4D45;  // "LOME"
+RTC_NOINIT_ATTR uint32_t s_restart_mark;
+
 SheetRestart restart_reason() {
+  const bool marked = s_restart_mark == kLowMemoryMark;
+  s_restart_mark = 0;
   switch (esp_reset_reason()) {
     case ESP_RST_POWERON:
       return SheetRestart::PowerOn;
     case ESP_RST_SW:
-      return SheetRestart::Software;
+      return marked ? SheetRestart::LowMemory : SheetRestart::Software;
     case ESP_RST_PANIC:
       return SheetRestart::Crash;
     case ESP_RST_TASK_WDT:
@@ -116,4 +123,8 @@ void crash_report_read(SheetCrash* out) {
     Serial.printf(" %08lx", static_cast<unsigned long>(out->stack[i]));
   }
   Serial.println();
+}
+
+void crash_report_mark_low_memory() {
+  s_restart_mark = kLowMemoryMark;
 }

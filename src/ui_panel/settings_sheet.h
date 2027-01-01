@@ -132,6 +132,9 @@ struct SheetDevice {
   bool update_writing = false;   // downloaded; writing flash with the screen dark
   char update_version[16] = {};  // the newer version, when there is one
   char update_detail[SHEET_TEXT] = {};
+  // Where internal RAM went since start-up, for the crash view: the lowest the
+  // largest block fell and when, and what each kind of network job kept.
+  char memory[200] = {};
 };
 
 // Why the panel last started, from esp_reset_reason(). Only shown, never stored.
@@ -146,6 +149,7 @@ enum class SheetRestart : uint8_t {
   PowerDip,      // brownout: the supply sagged
   ResetPin,
   Other,
+  LowMemory,     // the panel restarted itself: internal RAM too broken up to connect
 };
 
 // The crash saved in flash by the core dump (esp_core_dump_get_summary()). It

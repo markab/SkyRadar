@@ -297,13 +297,48 @@ void push_presence() {
   settings_sheet_set_presence(presence);
 }
 
+// Internal RAM can end up in pieces too small for a secure connection: seen
+// on a panel after eight hours, the largest block 30 KB, every reading and
+// update check failing for four and a half hours. Nothing puts the pieces back
+// together but a fresh start, so after ten minutes of it the panel restarts
+// itself, and says so under Last restart. A panel that simply has no
+// internet keeps its memory whole and is left alone.
+constexpr uint32_t STARVED_BLOCK_BYTES = 40 * 1024;
+constexpr uint32_t STARVED_RESTART_MS = 10 * 60 * 1000;
+
+bool s_restarted_itself = false;
+
+void restart_if_starved() {
+  static uint32_t since = 0;
+  const PollStatus poll = poller_status();
+  const bool starved = net_state() == NetState::Connected && poll.failures >= 3 &&
+                       heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) < STARVED_BLOCK_BYTES &&
+                       !updater_writing_flash() && !updater_wants_internal_ram();
+  if (!starved) {
+    since = 0;
+    return;
+  }
+  if (since == 0) since = millis() | 1u;
+  if (millis() - since < STARVED_RESTART_MS) return;
+  crash_report_mark_low_memory();
+  settings_flush();
+  net_restart("internal RAM too broken up to connect");
+}
+
 void push_device() {
   // The largest free block of internal RAM at its lowest since start-up.
   // esp-hosted needs one block as big as the largest burst the C6 sends.
   static uint32_t largest_low = 0;
+  static uint32_t largest_low_at_s = 0;
+  static NetJob largest_low_job = NetJob::Count;
   const uint32_t largest = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL);
+  int32_t kept[static_cast<int>(NetJob::Count)];
+  NetJob running = NetJob::Count;
+  poller_job_memory(kept, &running);
   if (largest_low == 0 || largest < largest_low) {
     largest_low = largest;
+    largest_low_at_s = millis() / 1000;
+    largest_low_job = running;
   }
 
   SheetDevice device;
@@ -319,6 +354,21 @@ void push_device() {
   device.internal_free = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
   device.internal_largest = largest;
   device.internal_largest_low = largest_low;
+  {
+    static const char* const JOB[] = {"a reading", "following a flight", "a route lookup",
+                                      "a photograph", "rain", "an update check"};
+    auto kb = [](int32_t bytes) { return static_cast<int>(bytes / 1024); };
+    const unsigned h = largest_low_at_s / 3600, m = (largest_low_at_s / 60) % 60;
+    char during[40] = "";
+    if (largest_low_job != NetJob::Count)
+      snprintf(during, sizeof(during), ", during %s", JOB[static_cast<int>(largest_low_job)]);
+    snprintf(device.memory, sizeof(device.memory),
+             "Largest block fell to %u KB at %u h %u min%s.\n"
+             "Kept by readings %d KB, follow %d KB, lookups %d KB,\n"
+             "photographs %d KB, rain %d KB, update checks %d KB.",
+             static_cast<unsigned>(largest_low / 1024), h, m, during,
+             kb(kept[0]), kb(kept[1]), kb(kept[2]), kb(kept[3]), kb(kept[4]), kb(kept[5]));
+  }
   device.psram_free = heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
   device.psram_total = heap_caps_get_total_size(MALLOC_CAP_SPIRAM);
   device.wifi_connected = WiFi.status() == WL_CONNECTED;
@@ -398,6 +448,7 @@ void sheet_begin() {
   SheetCrash crash;
   crash_report_read(&crash);
   settings_sheet_set_crash(crash);
+  s_restarted_itself = crash.restart == SheetRestart::LowMemory;
 }
 
 void sheet_loop() {
@@ -448,6 +499,7 @@ void sheet_loop() {
   push_wifi();
   push_device();
   push_presence();
+  restart_if_starved();
 }
 
 // ------------------------------------------------------------ the backlight ---
@@ -658,7 +710,8 @@ void setup() {
   display_set_brightness(settings_get().bright);
   lv_timer_handler();
   log_stage("first frame");
-  sound_play(kCueStartup);
+  // Not for a restart the panel made on its own, which may be in the night.
+  if (!s_restarted_itself) sound_play(kCueStartup);
 
   net_begin();
   log_stage("net");

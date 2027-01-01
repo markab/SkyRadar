@@ -19,10 +19,15 @@ namespace {
 SheetCrash s_crash;
 lv_obj_t* s_modal = nullptr;
 lv_obj_t* s_body = nullptr;
+lv_obj_t* s_memory = nullptr;
 
 void refresh() {
   if (s_body == nullptr) {
     return;
+  }
+  if (s_memory != nullptr) {
+    const char* memory = device_memory_report();
+    lv_label_set_text(s_memory, memory[0] != '\0' ? memory : "--");
   }
   char text[640];
   size_t used = 0;
@@ -81,6 +86,8 @@ const char* restart_text(SheetRestart restart) {
       return "reset pin";
     case SheetRestart::Other:
       return "other";
+    case SheetRestart::LowMemory:
+      return "low memory";
     case SheetRestart::Unknown:
       break;
   }
@@ -94,6 +101,7 @@ bool restart_unexpected(SheetRestart restart) {
     case SheetRestart::IntWatchdog:
     case SheetRestart::Watchdog:
     case SheetRestart::PowerDip:
+    case SheetRestart::LowMemory:
       return true;
     default:
       return false;
@@ -138,6 +146,9 @@ void crash_build_modal(lv_obj_t* root) {
   caption(box, "LAST CRASH");
   s_body = text(box, FONT_TEXT, PUCK_COLOUR_TEXT, "");
   lv_obj_set_style_text_line_space(s_body, 6, LV_PART_MAIN);
+  caption(box, "INTERNAL RAM SINCE START");
+  s_memory = text(box, FONT_TEXT, PUCK_COLOUR_TEXT, "");
+  lv_obj_set_style_text_line_space(s_memory, 6, LV_PART_MAIN);
   hint(box, "If the screen crashes take a picture of this screen and send it to the developer.");
 
   lv_obj_t* buttons = row(box);

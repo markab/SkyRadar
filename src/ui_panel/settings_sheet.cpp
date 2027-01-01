@@ -1447,6 +1447,10 @@ void settings_sheet_set_crash(const SheetCrash& crash) {
   }
 }
 
+namespace sheet_kit {
+const char* device_memory_report() { return s_device.memory; }
+}  // namespace sheet_kit
+
 void settings_sheet_set_device(const SheetDevice& device) {
   s_device = device;
   data_set_feed(device.ever_read, device.last_read_age_s, device.failures_in_a_row,

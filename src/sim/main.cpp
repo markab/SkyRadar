@@ -371,6 +371,10 @@ void push_device() {
   device.last_read_age_s = (s_clock_ms - s_last_ok_ms) / 1000;
   device.failures_in_a_row = s_failures;
   snprintf(device.feed_name, sizeof device.feed_name, "adsb.fi");
+  snprintf(device.memory, sizeof device.memory,
+           "Largest block fell to 41 KB at 0 h 3 min, during a reading.\n"
+           "Kept by readings 1 KB, follow 0 KB, lookups 0 KB,\n"
+           "photographs 0 KB, rain 0 KB, update checks 0 KB.");
   device.auto_check = s_settings.updates_auto;
   settings_sheet_set_device(device);
 }
@@ -895,6 +899,10 @@ int shots(const char* dir) {
   settings_sheet_open(SheetPage::Device, false);
   settings_sheet_show_entry(SheetEntry::DeviceName);
   shot(dir, "settings_device_name");
+  settings_sheet_close(false);
+  settings_sheet_open(SheetPage::Device, false);
+  settings_sheet_show_crash();
+  shot(dir, "settings_crash");
   settings_sheet_close(false);
   return 0;
 }

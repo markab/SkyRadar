@@ -29,6 +29,12 @@ struct PollStatus {
 
 void poller_begin();
 
+// The network jobs, for the record of internal RAM each has kept.
+enum class NetJob : uint8_t { Reading, Follow, Lookup, Photo, Rain, Update, Count };
+// What each kind has kept of internal RAM since start-up, in bytes (negative:
+// it gave back more than it took), and the job running now (Count: none).
+void poller_job_memory(int32_t kept[static_cast<int>(NetJob::Count)], NetJob* running);
+
 // The aircraft of a reading the caller has not had yet. False when there is
 // nothing new since the last call.
 bool poller_take(std::vector<AircraftFix>* out);

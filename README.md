@@ -350,7 +350,7 @@ The network in use with its signal, address and channel, the saved networks with
 |---|---|
 | **Performance** | How fast the screen is drawing, free memory, uptime, WiFi signal and the last reading. **Largest free block** is the biggest single piece of internal memory, which secure connections and the WiFi driver depend on. **Last restart** says why the panel last started. |
 | **Restart** | Restarts the panel. Tap twice: the first tap asks you to confirm. |
-| **Crash details** | The last crash the panel saved: which task, why, and the code addresses. If the panel has restarted by itself, photograph this screen and send it to the developer. |
+| **Crash details** | The last crash the panel saved: which task, why, and the code addresses. Under it, where internal memory went since the last start: the lowest the largest free block fell, when, and how much each kind of network job has kept. If the panel has restarted by itself, photograph this screen and send it to the developer. |
 | **Licence** | The licence SkyRadar is under, and those of the data and code it uses. |
 | **Firmware** | The version running, **Check now**, **Install** and **Check automatically**. See [Updates](#updates). |
 | **On the network** | The panel's name, IP address and WiFi MAC address. |
@@ -523,7 +523,10 @@ firmware. Connected to a computer, the panel says so in its serial log at start-
 
 **The panel restarts by itself.** Open Settings, Device. **Last restart** says what
 started it: a *power dip* points at the supply or cable, a *crash* or *watchdog* at the
-firmware. **Crash details** shows where; photograph it and open an issue.
+firmware. *Low memory* means the panel restarted itself: its internal memory had ended up
+in pieces too small to open a secure connection, and no reading had worked for ten
+minutes. **Crash details** shows where a crash happened, and under it where internal memory
+went since the last start; photograph it and open an issue.
 
 **Question marks in a name.** A name in a script the panel's fonts do not carry (Chinese,
 Arabic, Cyrillic) shows one `?` for each character. Accented Latin letters are shown plain.

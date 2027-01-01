@@ -6,6 +6,7 @@
 #include <WiFiClientSecure.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
+#include <esp_heap_caps.h>
 #include <freertos/task.h>
 
 #include "miniz.h"   // the inflater in the chip's ROM
@@ -150,6 +151,26 @@ size_t gunzip(size_t packed) {
   s_body[out_size] = '\0';
   return out_size;
 }
+
+// What each kind of network job has kept of internal RAM since start-up: the
+// free internal RAM before the job less after it, summed. A job that leaks, or
+// leaves its pieces scattered, climbs steadily; the rest hover near nothing.
+// Other tasks allocate meanwhile, so small numbers are noise.
+int32_t s_job_kept[static_cast<int>(NetJob::Count)] = {};
+volatile NetJob s_job_running = NetJob::Count;
+
+struct JobMeter {
+  NetJob job;
+  size_t before;
+  explicit JobMeter(NetJob j) : job(j), before(heap_caps_get_free_size(MALLOC_CAP_INTERNAL)) {
+    s_job_running = j;
+  }
+  ~JobMeter() {
+    const size_t after = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
+    s_job_kept[static_cast<int>(job)] += static_cast<int32_t>(before) - static_cast<int32_t>(after);
+    s_job_running = NetJob::Count;
+  }
+};
 
 // GET an https address. Returns the HTTP status, or a negative HTTPClient code
 // when there was no answer. On 200 the body is in s_body, `*length` long.
@@ -502,6 +523,7 @@ void poll_task(void*) {
 
     if (lookup.pending) {
       if (online) {
+        JobMeter meter(NetJob::Lookup);
         lookup_once(lookup.hex, lookup.flight);
       } else {
         xSemaphoreTake(s_lock, portMAX_DELAY);
@@ -514,6 +536,7 @@ void poll_task(void*) {
     }
 
     if (photo.pending) {
+      JobMeter meter(NetJob::Photo);
       photo_once(photo.hex, photo.box_w, photo.box_h, online);
     }
 
@@ -533,6 +556,7 @@ void poll_task(void*) {
       const FeedProvider first = feed_wide(plan.provider(settings, millis()));
       const bool may_switch = settings.feed == FeedChoice::Automatic || settings.feed == FeedChoice::Local;
       FollowReport report;
+      JobMeter meter(NetJob::Follow);
       if (searching) {
         follow_hex = 0;
         SearchResult result = online ? flight_search(query, first, fetcher, &report.fix)
@@ -572,6 +596,7 @@ void poll_task(void*) {
     } else if (online && settings.has_home && due && spaced) {
       polled = true;
       last_request_ms = millis();
+      JobMeter meter(NetJob::Reading);
       poll_once(settings, &plan);
       next_poll_ms = last_request_ms + plan.wait_ms(settings, plan.provider(settings, millis()));
     }
@@ -581,11 +606,17 @@ void poll_task(void*) {
     // the screen dark: there is nobody to show it to.
     if (rain_waiting.pending && !paused) {
       rain_waiting.pending = false;
-      if (online) rain_once(rain_waiting.plan);
+      if (online) {
+        JobMeter meter(NetJob::Rain);
+        rain_once(rain_waiting.plan);
+      }
     }
 
     // Update checks and installs are this task's too: one TLS session at a time.
-    updater_service();
+    {
+      JobMeter meter(NetJob::Update);
+      updater_service();
+    }
   }
 }
 
@@ -780,4 +811,9 @@ bool poller_take_lookup(uint32_t* hex, LookupInfo* out) {
   }
   xSemaphoreGive(s_lock);
   return ready;
+}
+
+void poller_job_memory(int32_t kept[static_cast<int>(NetJob::Count)], NetJob* running) {
+  for (int i = 0; i < static_cast<int>(NetJob::Count); ++i) kept[i] = s_job_kept[i];
+  if (running) *running = s_job_running;
 }

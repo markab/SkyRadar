@@ -896,7 +896,8 @@ void data_set_feed(bool ever_read, uint32_t age_s, uint32_t failures, const char
   if (ever_read) {
     char span[24];
     format_duration(span, sizeof(span), age_s);
-    if (provider != nullptr && provider[0] != '\0') {
+    // An hour or more does not leave room for the feed's name beside it.
+    if (provider != nullptr && provider[0] != '\0' && age_s < 3600) {
       snprintf(value, sizeof(value), "%s ago, %s", span, provider);
     } else {
       snprintf(value, sizeof(value), "%s ago", span);

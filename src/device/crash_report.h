@@ -13,3 +13,7 @@
 // Reads both, once, at start-up: a flash read of about a kilobyte. Also prints
 // them to serial.
 void crash_report_read(SheetCrash* out);
+
+// Before a restart the panel makes itself for want of memory: the next start
+// then reads as LowMemory rather than as a plain restart.
+void crash_report_mark_low_memory();

@@ -177,6 +177,8 @@ bool crash_modal_open();
 void crash_close();
 // "crash", "power on", "task watchdog": for the Device page's Last restart row.
 const char* restart_text(SheetRestart restart);
+// The memory lines of the last SheetDevice, for the crash view.
+const char* device_memory_report();
 // True for a restart nobody asked for.
 bool restart_unexpected(SheetRestart restart);
 // The RISC-V trap cause in words: "load access fault", "interrupt 7", or "abort"
