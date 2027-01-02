@@ -180,10 +180,10 @@ struct JobMeter {
 int http_get(const char* url, size_t* length) {
   *length = 0;
   // adsb.fi allows one request a second and counts refusals against the
-  // asker; airplanes.live asks the same. Readings, searches and the refresh of a
+  // asker; adsb.lol is treated alike. Readings, searches and the refresh of a
   // followed flight all come through here, so the gap is kept here, from the
   // end of one request to the start of the next, whichever of them it was.
-  const bool feed = strstr(url, "adsb.fi/") != nullptr || strstr(url, "airplanes.live/") != nullptr;
+  const bool feed = strstr(url, "adsb.fi/") != nullptr || strstr(url, "adsb.lol/") != nullptr;
   static uint32_t last_feed_ms = 0;
   if (feed && last_feed_ms != 0) {
     const uint32_t since = millis() - last_feed_ms;
@@ -295,6 +295,10 @@ bool poll_once(const Settings& settings, FeedPlan* plan) {
     }
   } else {
     plan->failed(settings, provider, http > 0 ? http : 0, millis(), s_retry_after_s);
+    if (provider == FeedProvider::AdsbLol && http == 429) {
+      Serial.printf("[feed] adsb.lol: daily allowance spent, retry after %lu s; reading adsb.fi meanwhile\n",
+                    static_cast<unsigned long>(s_retry_after_s));
+    }
     // No answer at all while internal memory is in pieces: the connection
     // could not be opened, and no feed is to blame.
     low_memory = http <= 0 && heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) < LOW_MEMORY_BLOCK;
@@ -478,7 +482,7 @@ void follow_tell(const FollowReport& report) {
 // The other feed, for one more try when the first gives no answer and the
 // owner has not fixed the choice.
 FeedProvider other_feed(FeedProvider provider) {
-  return provider == FeedProvider::AdsbFi ? FeedProvider::Airplanes : FeedProvider::AdsbFi;
+  return provider == FeedProvider::AdsbFi ? FeedProvider::AdsbLol : FeedProvider::AdsbFi;
 }
 
 void poll_task(void*) {
@@ -566,7 +570,7 @@ void poll_task(void*) {
         follow_hex = 0;
         SearchResult result = online ? flight_search(query, first, fetcher, &report.fix)
                                      : SearchResult::Failed;
-        if (result == SearchResult::Failed && online && may_switch) {
+        if (result == SearchResult::Failed && online && may_switch && !plan.lol_spent(millis())) {
           result = flight_search(query, other_feed(first), fetcher, &report.fix);
         }
         report.kind = result == SearchResult::Found    ? FollowReport::Found
@@ -584,7 +588,7 @@ void poll_task(void*) {
       } else if (follow_hex != 0 && online &&
                  static_cast<int32_t>(millis() - follow_next_ms) >= 0) {
         SearchResult result = flight_refresh(follow_hex, first, fetcher, &report.fix);
-        if (result == SearchResult::Failed && may_switch) {
+        if (result == SearchResult::Failed && may_switch && !plan.lol_spent(millis())) {
           result = flight_refresh(follow_hex, other_feed(first), fetcher, &report.fix);
         }
         // Heard: as often as the owner's interval. Not heard: twice a minute

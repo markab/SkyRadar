@@ -11,7 +11,7 @@ enum class Trails : uint8_t { Off = 0, Short = 1, Medium = 2, Long = 3 };
 enum class LabelLine : uint8_t { Level = 0, Type = 1 };
 // Local is the owner's own receiver on the home network (readsb, tar1090,
 // dump1090), with adsb.fi behind it when the receiver does not answer.
-enum class FeedChoice : uint8_t { AdsbFi = 0, Airplanes = 1, Automatic = 2, Local = 3 };
+enum class FeedChoice : uint8_t { AdsbFi = 0, AdsbLol = 1, Automatic = 2, Local = 3 };
 
 // Bits of Settings::sound_mask.
 enum SoundCue : uint8_t {

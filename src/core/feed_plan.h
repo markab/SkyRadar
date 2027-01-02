@@ -13,7 +13,7 @@
 #include "geo.h"
 #include "settings_model.h"
 
-enum class FeedProvider : uint8_t { AdsbFi = 0, Airplanes = 1, Local = 2 };
+enum class FeedProvider : uint8_t { AdsbFi = 0, AdsbLol = 1, Local = 2 };
 
 const char* feed_provider_name(FeedProvider provider);
 
@@ -57,6 +57,11 @@ class FeedPlan {
   void failed(const Settings& settings, FeedProvider provider, int http_status, uint32_t now_ms,
               uint32_t retry_after_s = 0);
 
+  // adsb.lol has said its daily allowance is spent (it gives 500 requests a
+  // day without a key: forty minutes at one every five seconds). Until the
+  // time it named, adsb.fi is read instead, whatever the choice of feed.
+  bool lol_spent(uint32_t now_ms) const;
+
   // How long to wait before the next poll: the owner's interval when all is
   // well, longer after failures, a minute at least when the feed said to slow down.
   // The public feeds are never read more often than every 5 s, whatever is
@@ -69,7 +74,7 @@ class FeedPlan {
   uint8_t failed_feeds() const { return failed_feeds_; }
 
  private:
-  // After this many failures in a row on adsb.fi, Automatic moves to airplanes.live
+  // After this many failures in a row on adsb.fi, Automatic moves to adsb.lol
   // (and Local moves from the receiver to adsb.fi)...
   static constexpr uint32_t kSwitchAfter = 3;
   // ...and goes back to try the first choice after this long.
@@ -79,6 +84,8 @@ class FeedPlan {
   bool slow_down_ = false;       // the last failure was a 429
   bool on_fallback_ = false;
   uint32_t fallback_since_ms_ = 0;
+  bool lol_spent_ = false;
+  uint32_t lol_spent_at_ms_ = 0, lol_spent_for_ms_ = 0;
   uint8_t failed_feeds_ = 0;
 };
 

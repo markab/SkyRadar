@@ -26,7 +26,7 @@ const char* const kTerms =
     "CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.";
 
 const char* const kOthers =
-    "Aircraft positions: adsb.fi and airplanes.live. Operators and routes: adsbdb. Photographs: planespotters.net, "
+    "Aircraft positions: adsb.fi and adsb.lol. Operators and routes: adsbdb. Photographs: planespotters.net, "
     "each \xC2\xA9 its photographer. Rain: RainViewer. Map: Natural Earth. Airfields: OurAirports. Typeface: Montserrat (SIL Open "
     "Font Licence). Built with LVGL, ArduinoJson and stb (MIT).";
 

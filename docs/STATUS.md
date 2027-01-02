@@ -15,7 +15,7 @@ the releases in this repository. The V2.0 firmware is built by the same pipeline
 
 | Check | Result |
 |---|---|
-| Logic self-test (`skyradar-sim --selftest`) | 215 checks, 0 failed |
+| Logic self-test (`skyradar-sim --selftest`) | 219 checks, 0 failed |
 | Simulator screenshots (`--shot`) | Every screen written, with tap checks on the range and Route buttons; see `docs/img/` |
 | Live feed through the simulator (`--live`) | adsb.fi read and drawn; routes from adsbdb; rain from RainViewer |
 | Firmware build (`pio run -e panel -e panel-v2`) | Both compile and link. RAM 24 %, flash 34 % |
@@ -47,7 +47,7 @@ the releases in this repository. The V2.0 firmware is built by the same pipeline
   row adsb.fi stands in, and the receiver is tried again every five minutes. Find a flight
   always asks the cloud feeds, since a receiver at home hears only what is overhead.
 - **Firmware plumbing**: settings saved in flash, a network task for the feed and lookups,
-  adsb.fi with airplanes.live as the fallback (adsb.lol until 0.2.10), back-off after failures, updates from GitHub Pages.
+  adsb.fi with adsb.lol as the fallback, back-off after failures, updates from GitHub Pages.
 
 ## Measured (central London, 2026-12-12)
 
