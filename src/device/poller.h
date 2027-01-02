@@ -22,6 +22,8 @@ struct PollStatus {
   uint32_t failures = 0;            // in a row
   FeedProvider provider = FeedProvider::AdsbFi;  // the feed last asked
   char last_error[32] = "";         // why the last reading failed; "" after a good one
+  uint8_t failed_feeds = 0;         // FeedPlan::failed_feeds(): which have failed since a good one
+  bool low_memory = false;          // the last failure was for want of internal memory
   int aircraft = 0;                 // in the last good reading
   uint32_t last_bytes = 0;          // its size
   uint32_t last_took_ms = 0;        // and how long it took

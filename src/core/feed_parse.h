@@ -1,4 +1,4 @@
-// Turns a readsb-style reply (adsb.fi, adsb.lol, airplanes.live all serve the
+// Turns a readsb-style reply (adsb.fi, airplanes.live and a home receiver all serve the
 // same shape) into AircraftFix records. Arduino-free, so the simulator and the
 // self-tests run the very parser the panel does.
 

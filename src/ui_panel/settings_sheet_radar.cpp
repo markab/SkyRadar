@@ -265,11 +265,11 @@ void refresh() {
   lv_label_set_text(s_receiver, s_cfg.local_host[0] != '\0' ? s_cfg.local_host : "Tap to set");
   lv_label_set_text(s_feed_hint,
                     local ? "adsb.fi stands in when it does not answer."
-                    : s_cfg.feed == FeedChoice::AdsbLol
-                          ? "adsb.lol allows 500 readings a day. When they are spent, adsb.fi is read."
+                    : s_cfg.feed == FeedChoice::Airplanes
+                          ? "airplanes.live alone is read. Automatic uses it when adsb.fi cannot be reached."
                           : s_cfg.feed == FeedChoice::AdsbFi
-                              ? "adsb.fi alone is read. Automatic moves to adsb.lol when it cannot be reached."
-                              : "Automatic reads adsb.fi and moves to adsb.lol when it cannot be reached.");
+                              ? "adsb.fi alone is read. Automatic moves to airplanes.live when it cannot be reached."
+                              : "Automatic reads adsb.fi and moves to airplanes.live when it cannot be reached.");
   // What is set is kept for a place with a receiver; a public feed is shown,
   // and read, no faster than 5 s.
   const int poll = nearest_step(POLL_STEPS, !local && s_cfg.poll_s < 5 ? 5 : s_cfg.poll_s);
@@ -807,7 +807,7 @@ void data_build_page(lv_obj_t* tile) {
   }
   divider(left);
   caption(left, "FEED");
-  static const char* FEEDS[] = {"adsb.fi", "adsb.lol", "Automatic", "Local", ""};
+  static const char* FEEDS[] = {"adsb.fi", "airplanes.live", "Automatic", "Local", ""};
   s_feed = segmented(left, FEEDS, LV_PCT(100), on_feed);
   s_receiver = coordinate_row(left, "Receiver", [](lv_event_t*) { settings_sheet_show_entry(SheetEntry::Receiver); });
   s_receiver_row = lv_obj_get_parent(lv_obj_get_parent(s_receiver));

@@ -621,8 +621,8 @@ void refresh_status() {
   const uint32_t quiet_for = poll.ever_ok ? millis() - poll.last_ok_ms : millis();
   if (feed.wifi && settings_get().has_home && poll.failures > 0 && quiet_for > FEED_STALE_MS) {
     feed.problem = true;
-    snprintf(feed.message, sizeof(feed.message), "%s is not answering (%s)", feed.source,
-             poll.last_error[0] != '\0' ? poll.last_error : "no answer");
+    feed_trouble(poll.provider, poll.failed_feeds, poll.last_error, poll.low_memory, feed.message,
+                 sizeof(feed.message));
   }
   app_ui_set_feed(feed);
 

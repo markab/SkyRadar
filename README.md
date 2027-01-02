@@ -337,7 +337,7 @@ The network in use with its signal, address and channel, the saved networks with
 | **Location** | Six places the radar can be centred on. Tap one to use it. **Clear**, tapped twice, empties the one in use. A place with no position starts on the Automatic feed. |
 | **Name** | What the place in use is called, in up to ten characters. |
 | **Position** | Its latitude and longitude. Each shows as you enter it; the place is used once it has both. |
-| **Feed** | Kept for each place, so home can read your own receiver and another place a public feed. Where positions come from: adsb.fi, adsb.lol, **Automatic** (adsb.fi, moving to adsb.lol when it cannot be reached) or **Local**, [your own receiver](#using-your-own-receiver). adsb.lol allows 500 readings a day without a key, which is about forty minutes at one every five seconds; when it says they are spent, the panel reads adsb.fi until the time adsb.lol names. |
+| **Feed** | Kept for each place, so home can read your own receiver and another place a public feed. Where positions come from: adsb.fi, airplanes.live, **Automatic** (adsb.fi, moving to airplanes.live after three failures in a row and trying adsb.fi again every five minutes) or **Local**, [your own receiver](#using-your-own-receiver). A place that was set to adsb.lol moves to airplanes.live. |
 | **Refresh every** | How often the feed is read: down to 2 seconds for your own receiver, and no faster than 5 seconds for the public feeds whatever is set. Below it, how long ago the last reading arrived, from where, and how many have failed in a row. |
 | **Routes** | Look up the operator, type and route of an aircraft you open. |
 | **Photographs** | Fetch a photograph of an aircraft you open. |
@@ -474,7 +474,7 @@ The same family's 10.1″ board runs the same platform code in
 
 | What | From | Notes |
 |---|---|---|
-| Aircraft positions | [adsb.fi](https://adsb.fi/), [adsb.lol](https://adsb.lol/), or your own receiver | Community feeds, free for personal, non-commercial use. The panel reads them no faster than every 5 seconds; your own receiver down to every 2. |
+| Aircraft positions | [adsb.fi](https://adsb.fi/), [airplanes.live](https://airplanes.live/), or your own receiver | Community feeds, free for personal, non-commercial use. The panel reads them no faster than every 5 seconds; your own receiver down to every 2. |
 | Operator, type and route | [adsbdb](https://www.adsbdb.com/) | Asked only about an aircraft you open, or a flight you search for. Routes come from a table of callsigns and are sometimes out of date. |
 | Photographs | [planespotters.net](https://www.planespotters.net/) | Asked only about an aircraft you open. |
 | Rain radar | [RainViewer](https://www.rainviewer.com/) | Asked only with **Rain** on, for the map tiles under the radar. Free for personal use, with its name shown beside the data. |
@@ -513,6 +513,13 @@ these feeds without contacting the providers first.
 **No aircraft.** Open Settings, Data. **Last reading** and **Failures in a row** say
 whether the feed is answering. Check that home is set, and that the range and the
 altitude filter are not hiding everything.
+
+**The banner says a feed is not answering.** *adsb.fi is not answering* or *airplanes.live
+is not answering* names the one feed that has failed. *Cannot reach adsb.fi or
+airplanes.live* means both have failed since the last good reading, which is most often
+the panel's own connection: the WiFi or the internet behind it. *Cannot connect: memory
+low* means the panel could not open a connection at all; it restarts itself if that lasts
+ten minutes.
 
 **"Local" shows nothing.** Open `http://<your receiver>/data/aircraft.json` in a browser
 on the same network; it should show a list of aircraft. If it does and the panel still
@@ -635,7 +642,7 @@ domain), `web/installer/vendor/esp-web-tools/` (Apache-2.0), and the fonts in
   [SensorLib](https://github.com/lewisxhe/SensorLib), [ArduinoJson](https://arduinojson.org/),
   [stb_image](https://github.com/nothings/stb) and
   [ESP Web Tools](https://esphome.github.io/esp-web-tools/).
-- [adsb.fi](https://adsb.fi/), [adsb.lol](https://adsb.lol/),
+- [adsb.fi](https://adsb.fi/), [airplanes.live](https://airplanes.live/),
   [adsbdb](https://www.adsbdb.com/) and [planespotters.net](https://www.planespotters.net/),
   and the people who feed and photograph for them.
 - [capsule-radar](https://github.com/socquique/capsule-radar) showed which public feeds

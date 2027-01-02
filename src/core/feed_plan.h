@@ -13,7 +13,7 @@
 #include "geo.h"
 #include "settings_model.h"
 
-enum class FeedProvider : uint8_t { AdsbFi = 0, AdsbLol = 1, Local = 2 };
+enum class FeedProvider : uint8_t { AdsbFi = 0, Airplanes = 1, Local = 2 };
 
 const char* feed_provider_name(FeedProvider provider);
 
@@ -57,11 +57,6 @@ class FeedPlan {
   void failed(const Settings& settings, FeedProvider provider, int http_status, uint32_t now_ms,
               uint32_t retry_after_s = 0);
 
-  // adsb.lol has said its daily allowance is spent (it gives 500 requests a
-  // day without a key: forty minutes at one every five seconds). Until the
-  // time it named, adsb.fi is read instead, whatever the choice of feed.
-  bool lol_spent(uint32_t now_ms) const;
-
   // How long to wait before the next poll: the owner's interval when all is
   // well, longer after failures, a minute at least when the feed said to slow down.
   // The public feeds are never read more often than every 5 s, whatever is
@@ -69,9 +64,12 @@ class FeedPlan {
   uint32_t wait_ms(const Settings& settings, FeedProvider provider = FeedProvider::AdsbFi) const;
 
   uint32_t failures() const { return failures_; }
+  // Which feeds have failed since the last good reading: a bit for each
+  // FeedProvider, 1 << provider.
+  uint8_t failed_feeds() const { return failed_feeds_; }
 
  private:
-  // After this many failures in a row on adsb.fi, Automatic moves to adsb.lol
+  // After this many failures in a row on adsb.fi, Automatic moves to airplanes.live
   // (and Local moves from the receiver to adsb.fi)...
   static constexpr uint32_t kSwitchAfter = 3;
   // ...and goes back to try the first choice after this long.
@@ -81,6 +79,14 @@ class FeedPlan {
   bool slow_down_ = false;       // the last failure was a 429
   bool on_fallback_ = false;
   uint32_t fallback_since_ms_ = 0;
-  bool lol_spent_ = false;
-  uint32_t lol_spent_at_ms_ = 0, lol_spent_for_ms_ = 0;
+  uint8_t failed_feeds_ = 0;
 };
+
+// The banner's words when readings have stopped. `last` is the feed asked
+// last, `failed` FeedPlan::failed_feeds(), `error` why the last one failed.
+// `low_memory` when the panel could not open a connection for want of memory:
+// then no feed is to blame. Several feeds failing at once is most likely the
+// panel's own connection, so it says it cannot reach them rather than blaming
+// the last.
+void feed_trouble(FeedProvider last, uint8_t failed, const char* error, bool low_memory, char* out,
+                  size_t size);

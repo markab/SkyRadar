@@ -7,7 +7,7 @@
 #include <algorithm>
 
 const char* feed_provider_name(FeedProvider provider) {
-  return provider == FeedProvider::AdsbFi ? "adsb.fi" : provider == FeedProvider::AdsbLol ? "adsb.lol" : "local";
+  return provider == FeedProvider::AdsbFi ? "adsb.fi" : provider == FeedProvider::Airplanes ? "airplanes.live" : "local";
 }
 
 int feed_radius_nm(const Settings& settings) {
@@ -27,7 +27,7 @@ void feed_url(FeedProvider provider, double lat, double lon, int radius_nm, char
     snprintf(out, size, "https://opendata.adsb.fi/api/v3/lat/%.4f/lon/%.4f/dist/%d", lat, lon,
              radius_nm);
   } else {
-    snprintf(out, size, "https://api.adsb.lol/v2/point/%.4f/%.4f/%d", lat, lon, radius_nm);
+    snprintf(out, size, "https://api.airplanes.live/v2/point/%.4f/%.4f/%d", lat, lon, radius_nm);
   }
 }
 
@@ -104,25 +104,19 @@ FeedProvider FeedPlan::provider(const Settings& settings, uint32_t now_ms) const
   if (settings.feed == FeedChoice::AdsbFi) {
     return FeedProvider::AdsbFi;
   }
-  if (lol_spent(now_ms)) {
-    return FeedProvider::AdsbFi;
-  }
-  if (settings.feed == FeedChoice::AdsbLol) {
-    return FeedProvider::AdsbLol;
+  if (settings.feed == FeedChoice::Airplanes) {
+    return FeedProvider::Airplanes;
   }
   if (on_fallback_ && now_ms - fallback_since_ms_ < kReturnAfterMs) {
-    return FeedProvider::AdsbLol;
+    return FeedProvider::Airplanes;
   }
   return FeedProvider::AdsbFi;
-}
-
-bool FeedPlan::lol_spent(uint32_t now_ms) const {
-  return lol_spent_ && now_ms - lol_spent_at_ms_ < lol_spent_for_ms_;
 }
 
 void FeedPlan::succeeded(const Settings& settings, FeedProvider provider) {
   failures_ = 0;
   slow_down_ = false;
+  failed_feeds_ = 0;
   // A good answer from the first choice ends the fallback; one from the
   // stand-in keeps it going until it is time to try the first choice again.
   const FeedProvider first = settings.feed == FeedChoice::Local ? FeedProvider::Local : FeedProvider::AdsbFi;
@@ -133,21 +127,9 @@ void FeedPlan::succeeded(const Settings& settings, FeedProvider provider) {
 
 void FeedPlan::failed(const Settings& settings, FeedProvider provider, int http_status,
                       uint32_t now_ms, uint32_t retry_after_s) {
-  if (provider == FeedProvider::AdsbLol && http_status == 429) {
-    // Its allowance is a day's, so asking again in a minute only spends more
-    // of nothing. Leave it until it said, or an hour when it did not say, and
-    // carry on at once with adsb.fi.
-    uint32_t wait_s = retry_after_s ? retry_after_s : 3600;
-    if (wait_s < 60) wait_s = 60;
-    if (wait_s > 24 * 3600) wait_s = 24 * 3600;
-    lol_spent_ = true;
-    lol_spent_at_ms_ = now_ms;
-    lol_spent_for_ms_ = wait_s * 1000u;
-    failures_ = 0;
-    slow_down_ = false;
-    return;
-  }
+  (void)retry_after_s;  // a 429 waits a minute, which covers what the feeds ask
   ++failures_;
+  failed_feeds_ |= static_cast<uint8_t>(1u << static_cast<unsigned>(provider));
   slow_down_ = http_status == 429;
   const bool first_choice = (settings.feed == FeedChoice::Automatic && provider == FeedProvider::AdsbFi) ||
                             (settings.feed == FeedChoice::Local && provider == FeedProvider::Local);
@@ -171,4 +153,26 @@ uint32_t FeedPlan::wait_ms(const Settings& settings, FeedProvider provider) cons
     wait = 60000;
   }
   return wait;
+}
+
+void feed_trouble(FeedProvider last, uint8_t failed, const char* error, bool low_memory, char* out,
+                  size_t size) {
+  if (low_memory) {
+    snprintf(out, size, "Cannot connect: memory low");
+    return;
+  }
+  const char* why = error != nullptr && error[0] != '\0' ? error : "no answer";
+  failed |= static_cast<uint8_t>(1u << static_cast<unsigned>(last));
+  const bool fi = failed & (1u << static_cast<unsigned>(FeedProvider::AdsbFi));
+  const bool air = failed & (1u << static_cast<unsigned>(FeedProvider::Airplanes));
+  const bool local = failed & (1u << static_cast<unsigned>(FeedProvider::Local));
+  if (local && fi) {
+    snprintf(out, size, "Cannot reach your receiver or adsb.fi (%s)", why);
+  } else if (fi && air) {
+    snprintf(out, size, "Cannot reach adsb.fi or airplanes.live (%s)", why);
+  } else if (last == FeedProvider::Local) {
+    snprintf(out, size, "Your receiver is not answering (%s)", why);
+  } else {
+    snprintf(out, size, "%s is not answering (%s)", feed_provider_name(last), why);
+  }
 }

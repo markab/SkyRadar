@@ -140,8 +140,8 @@ void test_feed_plan() {
   char url[160];
   feed_url(FeedProvider::AdsbFi, 51.28, -0.78, 62, url, sizeof url);
   check(!strcmp(url, "https://opendata.adsb.fi/api/v3/lat/51.2800/lon/-0.7800/dist/62"), "adsb.fi address");
-  feed_url(FeedProvider::AdsbLol, 51.28, -0.78, 62, url, sizeof url);
-  check(!strcmp(url, "https://api.adsb.lol/v2/point/51.2800/-0.7800/62"), "adsb.lol address");
+  feed_url(FeedProvider::Airplanes, 51.28, -0.78, 62, url, sizeof url);
+  check(!strcmp(url, "https://api.airplanes.live/v2/point/51.2800/-0.7800/62"), "airplanes.live address");
 
   st = Settings();
   st.feed = FeedChoice::Automatic;
@@ -152,32 +152,46 @@ void test_feed_plan() {
   check(plan.wait_ms(st) == 10000 && plan.provider(st, 1000) == FeedProvider::AdsbFi, "one failure doubles the wait");
   plan.failed(st, FeedProvider::AdsbFi, 0, 2000);
   plan.failed(st, FeedProvider::AdsbFi, 503, 3000);
-  check(plan.provider(st, 3000) == FeedProvider::AdsbLol && plan.wait_ms(st) == 5000, "three failures move to adsb.lol");
-  plan.succeeded(st, FeedProvider::AdsbLol);
-  check(plan.provider(st, 3000 + 4 * 60000) == FeedProvider::AdsbLol, "stays on adsb.lol for five minutes");
+  check(plan.provider(st, 3000) == FeedProvider::Airplanes && plan.wait_ms(st) == 5000, "three failures move to airplanes.live");
+  plan.succeeded(st, FeedProvider::Airplanes);
+  check(plan.provider(st, 3000 + 4 * 60000) == FeedProvider::Airplanes, "stays on airplanes.live for five minutes");
   check(plan.provider(st, 3000 + 5 * 60000) == FeedProvider::AdsbFi, "then tries adsb.fi again");
   plan.succeeded(st, FeedProvider::AdsbFi);
   check(plan.provider(st, 3000 + 6 * 60000) == FeedProvider::AdsbFi, "and stays when it answers");
   plan.failed(st, FeedProvider::AdsbFi, 429, 0);
   check(plan.wait_ms(st) == 60000, "a 429 waits a minute");
   {
-    // adsb.lol's allowance is by the day: when it is spent, adsb.fi is read.
-    Settings lol = st;
-    lol.feed = FeedChoice::AdsbLol;
-    FeedPlan spent;
-    check(spent.provider(lol, 0) == FeedProvider::AdsbLol, "adsb.lol is read when chosen");
-    spent.failed(lol, FeedProvider::AdsbLol, 429, 1000, 7200);
-    check(spent.provider(lol, 2000) == FeedProvider::AdsbFi && spent.wait_ms(lol) == 5000,
-          "a 429 from adsb.lol moves to adsb.fi at once");
-    check(spent.provider(lol, 1000 + 7199 * 1000u) == FeedProvider::AdsbFi, "and stays for as long as it said");
-    check(spent.provider(lol, 1000 + 7200 * 1000u) == FeedProvider::AdsbLol, "then adsb.lol is read again");
-    FeedPlan unsaid;
-    unsaid.failed(lol, FeedProvider::AdsbLol, 429, 0);
-    check(unsaid.provider(lol, 3599 * 1000u) == FeedProvider::AdsbFi && unsaid.provider(lol, 3600 * 1000u) == FeedProvider::AdsbLol,
-          "an hour when it gave no time");
+    // airplanes.live, when chosen, is kept to even when it refuses.
+    Settings air = st;
+    air.feed = FeedChoice::Airplanes;
+    FeedPlan chosen;
+    chosen.failed(air, FeedProvider::Airplanes, 429, 1000);
+    check(chosen.provider(air, 2000) == FeedProvider::Airplanes && chosen.wait_ms(air) == 60000,
+          "a 429 from airplanes.live waits a minute, on airplanes.live");
   }
-  st.feed = FeedChoice::AdsbLol;
-  check(plan.provider(st, 0) == FeedProvider::AdsbLol, "a chosen feed is the one asked");
+  {
+    // The banner: which feeds failed since the last good reading.
+    Settings aut = st;
+    aut.feed = FeedChoice::Automatic;
+    FeedPlan p;
+    char text[64];
+    for (uint32_t i = 0; i < 3; ++i) p.failed(aut, FeedProvider::AdsbFi, 0, i);
+    feed_trouble(FeedProvider::AdsbFi, p.failed_feeds(), "", false, text, sizeof text);
+    check(!strcmp(text, "adsb.fi is not answering (no answer)"), "banner: one feed failing is named");
+    p.failed(aut, FeedProvider::Airplanes, 503, 4);
+    feed_trouble(FeedProvider::Airplanes, p.failed_feeds(), "HTTP 503", false, text, sizeof text);
+    check(!strcmp(text, "Cannot reach adsb.fi or airplanes.live (HTTP 503)"), "banner: both failing says so");
+    feed_trouble(FeedProvider::Airplanes, p.failed_feeds(), "no answer", true, text, sizeof text);
+    check(!strcmp(text, "Cannot connect: memory low"), "banner: low memory blames no feed");
+    p.succeeded(aut, FeedProvider::Airplanes);
+    check(p.failed_feeds() == 0, "banner: a good reading clears the record");
+    feed_trouble(FeedProvider::Local, 0, "timed out", false, text, sizeof text);
+    check(!strcmp(text, "Your receiver is not answering (timed out)"), "banner: the receiver");
+    feed_trouble(FeedProvider::AdsbFi, 1u << 2, "no answer", false, text, sizeof text);
+    check(!strcmp(text, "Cannot reach your receiver or adsb.fi (no answer)"), "banner: receiver and its stand-in");
+  }
+  st.feed = FeedChoice::Airplanes;
+  check(plan.provider(st, 0) == FeedProvider::Airplanes, "a chosen feed is the one asked");
   st.feed = FeedChoice::AdsbFi;
   FeedPlan fixed;
   for (int i = 0; i < 10; ++i) fixed.failed(st, FeedProvider::AdsbFi, 0, i);
@@ -256,10 +270,10 @@ void test_follow() {
   char url[96];
   search_url(FeedProvider::AdsbFi, SearchKind::Registration, "G-VIIX", url, sizeof url);
   check(!strcmp(url, "https://opendata.adsb.fi/api/v2/registration/G-VIIX"), "adsb.fi registration address");
-  search_url(FeedProvider::AdsbLol, SearchKind::Registration, "G-VIIX", url, sizeof url);
-  check(!strcmp(url, "https://api.adsb.lol/v2/reg/G-VIIX"), "adsb.lol registration address");
-  search_url(FeedProvider::AdsbLol, SearchKind::Callsign, "BAW117", url, sizeof url);
-  check(!strcmp(url, "https://api.adsb.lol/v2/callsign/BAW117"), "adsb.lol callsign address");
+  search_url(FeedProvider::Airplanes, SearchKind::Registration, "G-VIIX", url, sizeof url);
+  check(!strcmp(url, "https://api.airplanes.live/v2/reg/G-VIIX"), "airplanes.live registration address");
+  search_url(FeedProvider::Airplanes, SearchKind::Callsign, "BAW117", url, sizeof url);
+  check(!strcmp(url, "https://api.airplanes.live/v2/callsign/BAW117"), "airplanes.live callsign address");
 
   const std::string none = "{\"ac\":[],\"msg\":\"No error\",\"now\":1797147700002,\"total\":0}";
   const std::string one = "{\"ac\":[{\"hex\":\"400a17\",\"flight\":\"BAW117  \",\"r\":\"G-VIIX\",\"t\":\"B772\","
@@ -494,7 +508,7 @@ void test_local_feed() {
   check(plan.provider(st, 3000 + 5 * 60 * 1000 + 1) == FeedProvider::Local, "after five minutes the receiver is tried again");
   plan.succeeded(st, FeedProvider::Local);
   check(plan.provider(st, 3000 + 5 * 60 * 1000 + 5000) == FeedProvider::Local, "and kept once it answers");
-  check(feed_wide(FeedProvider::Local) == FeedProvider::AdsbFi && feed_wide(FeedProvider::AdsbLol) == FeedProvider::AdsbLol,
+  check(feed_wide(FeedProvider::Local) == FeedProvider::AdsbFi && feed_wide(FeedProvider::Airplanes) == FeedProvider::Airplanes,
         "a search for one flight goes to the cloud, never the receiver");
   check(!strcmp(feed_provider_name(FeedProvider::Local), "local"), "the receiver is named 'local'");
 }

@@ -632,6 +632,14 @@ int shots(const char* dir) {
     settle(3);
     shot(dir, "no_wifi");
     feed.wifi = true;
+    // Both public feeds silent: the panel's own connection, most likely.
+    feed.problem = true;
+    feed_trouble(FeedProvider::Airplanes, 1u << 0, "no answer", false, feed.message, sizeof feed.message);
+    app_ui_set_feed(feed);
+    s_clock_ms += 1000;
+    settle(3);
+    shot(dir, "feed_trouble");
+    feed.problem = false;
     app_ui_set_feed(feed);
   }
 
