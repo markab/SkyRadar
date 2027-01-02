@@ -30,6 +30,10 @@ RTC_NOINIT_ATTR uint32_t s_restart_mark;
 constexpr uint32_t kMemoryMark = 0x4D454D52;  // "MEMR"
 RTC_NOINIT_ATTR uint32_t s_memory_mark;
 RTC_NOINIT_ATTR char s_memory[200];
+// The same for what was on the screen and how the radar was set.
+constexpr uint32_t kViewMark = 0x56494557;  // "VIEW"
+RTC_NOINIT_ATTR uint32_t s_view_mark;
+RTC_NOINIT_ATTR char s_view[240];
 
 SheetRestart restart_reason() {
   const bool marked = s_restart_mark == kLowMemoryMark;
@@ -83,6 +87,12 @@ void crash_report_read(SheetCrash* out) {
     Serial.printf("[crash] memory before this start: %s\n", out->memory_before);
   }
   s_memory_mark = 0;
+  if (s_view_mark == kViewMark && out->restart != SheetRestart::PowerOn) {
+    s_view[sizeof(s_view) - 1] = '\0';
+    snprintf(out->view_before, sizeof(out->view_before), "%s", s_view);
+    Serial.printf("[crash] screen before this start: %s\n", out->view_before);
+  }
+  s_view_mark = 0;
   Serial.printf("[crash] started after: reset reason %d\n", static_cast<int>(esp_reset_reason()));
 
   if (esp_core_dump_image_check() != ESP_OK) {
@@ -144,4 +154,9 @@ void crash_report_mark_low_memory() {
 void crash_report_keep_memory(const char* text) {
   snprintf(s_memory, sizeof(s_memory), "%s", text);
   s_memory_mark = kMemoryMark;
+}
+
+void crash_report_keep_view(const char* text) {
+  snprintf(s_view, sizeof(s_view), "%s", text);
+  s_view_mark = kViewMark;
 }

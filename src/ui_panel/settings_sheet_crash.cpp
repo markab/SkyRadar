@@ -22,6 +22,8 @@ lv_obj_t* s_body = nullptr;
 lv_obj_t* s_memory = nullptr;
 lv_obj_t* s_before_caption = nullptr;
 lv_obj_t* s_before = nullptr;
+lv_obj_t* s_view_caption = nullptr;
+lv_obj_t* s_view = nullptr;
 
 void refresh() {
   if (s_body == nullptr) {
@@ -36,6 +38,12 @@ void refresh() {
     lv_label_set_text(s_before, kept ? s_crash.memory_before : "");
     set_hidden(s_before, !kept);
     set_hidden(s_before_caption, !kept);
+  }
+  if (s_view != nullptr) {
+    const bool kept = s_crash.view_before[0] != '\0';
+    lv_label_set_text(s_view, kept ? s_crash.view_before : "");
+    set_hidden(s_view, !kept);
+    set_hidden(s_view_caption, !kept);
   }
   char text[640];
   size_t used = 0;
@@ -145,21 +153,42 @@ const char* crash_cause_text(uint32_t mcause, uint32_t mtval, char* out, size_t 
 
 void crash_build_modal(lv_obj_t* root) {
   s_modal = modal_backdrop(root);
-  lv_obj_t* box = card(s_modal, 820, LV_SIZE_CONTENT);
+  lv_obj_t* box = card(s_modal, 1000, LV_SIZE_CONTENT);
   lv_obj_center(box);
   lv_obj_set_style_border_width(box, 1, LV_PART_MAIN);
   lv_obj_set_style_border_color(box, lv_color_hex(COLOUR_CONTROL), LV_PART_MAIN);
   lv_obj_set_style_pad_row(box, 8, LV_PART_MAIN);
 
-  caption(box, "LAST CRASH");
-  s_body = text(box, FONT_TEXT, PUCK_COLOUR_TEXT, "");
-  lv_obj_set_style_text_line_space(s_body, 3, LV_PART_MAIN);
-  caption(box, "INTERNAL RAM SINCE START");
-  s_memory = text(box, FONT_TEXT, PUCK_COLOUR_TEXT, "");
-  lv_obj_set_style_text_line_space(s_memory, 3, LV_PART_MAIN);
-  s_before_caption = caption(box, "INTERNAL RAM BEFORE THE LAST RESTART");
-  s_before = text(box, FONT_TEXT, PUCK_COLOUR_TEXT, "");
-  lv_obj_set_style_text_line_space(s_before, 3, LV_PART_MAIN);
+  // Two columns, so one photograph holds it all: the crash on the left, the
+  // records of memory and of the screen on the right.
+  lv_obj_t* columns = plain(box);
+  lv_obj_set_size(columns, LV_PCT(100), LV_SIZE_CONTENT);
+  lv_obj_set_flex_flow(columns, LV_FLEX_FLOW_ROW);
+  lv_obj_set_style_pad_column(columns, 24, LV_PART_MAIN);
+  auto column = [&](lv_coord_t width) {
+    lv_obj_t* obj = plain(columns);
+    lv_obj_set_size(obj, width, LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(obj, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(obj, 6, LV_PART_MAIN);
+    return obj;
+  };
+  auto body = [](lv_obj_t* parent) {
+    lv_obj_t* label = text(parent, FONT_TEXT, PUCK_COLOUR_TEXT, "");
+    lv_obj_set_width(label, LV_PCT(100));
+    lv_label_set_long_mode(label, LV_LABEL_LONG_WRAP);
+    lv_obj_set_style_text_line_space(label, 2, LV_PART_MAIN);
+    return label;
+  };
+  lv_obj_t* left = column(470);
+  lv_obj_t* right = column(430);
+  caption(left, "LAST CRASH");
+  s_body = body(left);
+  caption(right, "INTERNAL RAM SINCE THIS START");
+  s_memory = body(right);
+  s_before_caption = caption(right, "INTERNAL RAM BEFORE IT");
+  s_before = body(right);
+  s_view_caption = caption(right, "SCREEN BEFORE IT");
+  s_view = body(right);
   hint(box, "If the screen crashes take a picture of this screen and send it to the developer.");
 
   lv_obj_t* buttons = row(box);

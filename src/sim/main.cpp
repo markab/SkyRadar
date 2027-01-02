@@ -373,8 +373,8 @@ void push_device() {
   snprintf(device.feed_name, sizeof device.feed_name, "adsb.fi");
   snprintf(device.memory, sizeof device.memory,
            "Largest block fell to 41 KB at 0 h 3 min, during a reading.\n"
-           "Kept by readings 1 KB, follow 0 KB, lookups 0 KB,\n"
-           "photographs 0 KB, rain 0 KB, update checks 0 KB.");
+           "Kept, in KB: readings 1, follow 0, lookups 0,\n"
+           "photographs 0, rain 0, update checks 0.");
   device.auto_check = s_settings.updates_auto;
   settings_sheet_set_device(device);
 }
@@ -926,8 +926,13 @@ int shots(const char* dir) {
     for (uint32_t word : stack) crash.stack[crash.stack_count++] = word;
     snprintf(crash.memory_before, sizeof crash.memory_before,
              "Largest block fell to 2 KB at 7 h 48 min, during a photograph.\n"
-             "Kept by readings 3 KB, follow 0 KB, lookups 1 KB,\n"
-             "photographs 61 KB, rain 0 KB, update checks 2 KB.");
+             "Kept, in KB: readings 3, follow 0, lookups 1,\n"
+             "photographs 61, rain 0, update checks 2.");
+    // The screen as it is now, described as the panel would keep it.
+    app_ui_describe(crash.view_before, sizeof crash.view_before);
+    const size_t n = strlen(crash.view_before);
+    snprintf(crash.view_before + n, sizeof crash.view_before - n, "\nSettings open on Device.");
+    printf("[sim] screen record: %s\n", crash.view_before);
     settings_sheet_set_crash(crash);
   }
   settings_sheet_open(SheetPage::Device, false);

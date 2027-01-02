@@ -350,7 +350,7 @@ The network in use with its signal, address and channel, the saved networks with
 |---|---|
 | **Performance** | How fast the screen is drawing, free memory, uptime, WiFi signal and the last reading. **Largest free block** is the biggest single piece of internal memory, which secure connections and the WiFi driver depend on. **Last restart** says why the panel last started. |
 | **Restart** | Restarts the panel. Tap twice: the first tap asks you to confirm. |
-| **Crash details** | The last crash the panel saved: which task, why, and the code addresses. Under it, where internal memory went since the last start: the lowest the largest free block fell, when, and how much each kind of network job has kept; after a restart or a crash, the same as it stood just before. If the panel has restarted by itself, photograph this screen and send it to the developer. |
+| **Crash details** | The last crash the panel saved: which task, why, and the code addresses. Under it, where internal memory went since the last start: the lowest the largest free block fell, when, and how much each kind of network job has kept; after a restart or a crash, the same as it stood just before, and what was on the screen then: the view, the range, the filters, the map, the feed and any settings page open. If the panel has restarted by itself, photograph this screen and send it to the developer. |
 | **Licence** | The licence SkyRadar is under, and those of the data and code it uses. |
 | **Firmware** | The version running, **Check now**, **Install** and **Check automatically**. See [Updates](#updates). |
 | **On the network** | The panel's name, IP address and WiFi MAC address. |

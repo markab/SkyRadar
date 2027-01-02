@@ -1555,6 +1555,62 @@ void app_ui_stop_following() {
 }
 
 bool app_ui_following() { return s_mode == Mode::Follow; }
+
+void app_ui_describe(char* out, size_t size) {
+  if (size == 0) return;
+  out[0] = '\0';
+  if (s_settings == nullptr || s_store == nullptr) return;
+  const Settings& st = *s_settings;
+  size_t at = 0;
+  auto add = [&](const char* fmt, auto... args) {
+    if (at >= size) return;
+    const int n = snprintf(out + at, size - at, fmt, args...);
+    if (n > 0) at += static_cast<size_t>(n);
+    if (at >= size) at = size - 1;
+  };
+  char who[12] = "";
+  if (s_focus != 0) {
+    const Aircraft* ac = s_store->find(s_focus);
+    if (ac != nullptr && ac->flight[0] != '\0') snprintf(who, sizeof who, "%s", ac->flight);
+    else snprintf(who, sizeof who, "%06lX", static_cast<unsigned long>(s_focus));
+  }
+  switch (s_mode) {
+    case Mode::List: add("Radar and list"); break;
+    case Mode::Detail: add("Detail of %s", who); break;
+    case Mode::Tracking: add("Track of %s%s", who, s_auto_range ? ", auto-range" : ""); break;
+    case Mode::Follow:
+      if (s_follow.has_aircraft()) add("Follow of %s%s", who[0] ? who : "a flight", s_route_view ? ", route view" : "");
+      else add("Follow, searching");
+      if (s_follow_detail) add(", details open");
+      break;
+  }
+  add(", %u nm, %u held", static_cast<unsigned>(shown_range()), static_cast<unsigned>(s_store->all().size()));
+  if (s_search != nullptr && !lv_obj_has_flag(s_search, LV_OBJ_FLAG_HIDDEN)) add(", search open");
+  if (s_place_catcher != nullptr) add(", places open");
+
+  add(".\nFilters:");
+  const size_t before = at;
+  if (st.mil_only) add(" military only,");
+  if (st.mil_first) add(" military first,");
+  if (st.alt_min_ft > 0 || st.alt_max_ft > 0) {
+    add(" %ld-", static_cast<long>(st.alt_min_ft));
+    if (st.alt_max_ft > 0) add("%ld ft,", static_cast<long>(st.alt_max_ft));
+    else add("any ft,");
+  }
+  if (st.show_ground) add(" ground shown,");
+  if (st.max_ac > 0) add(" nearest %u,", static_cast<unsigned>(st.max_ac));
+  if (at == before) add(" none,");
+  if (at > 0 && out[at - 1] == ',') out[--at] = '\0';
+
+  static const char* const TRAILS[] = {"off", "short", "medium", "long"};
+  static const char* const FEED[] = {"adsb.fi", "adsb.lol", "Automatic", "Local"};
+  const unsigned trails = static_cast<unsigned>(st.trails);
+  const unsigned feed = static_cast<unsigned>(st.feed);
+  add(".\nMap %s%s%s%s%s, trails %s, feed %s every %u s.", st.map_fill ? "colour" : "plain",
+      st.show_rain ? ", rain" : "", st.show_bases ? ", bases" : "", st.show_airports ? "" : ", no airports",
+      st.show_labels ? "" : ", no labels", trails < 4 ? TRAILS[trails] : "?", feed < 4 ? FEED[feed] : "?",
+      static_cast<unsigned>(st.poll_s));
+}
 void app_ui_search_key(const char* key) { search_key(key); }
 void app_ui_step_range(int direction) { step_range(direction); }
 void app_ui_follow_route_view(bool on) { s_route_view = on; s_last_panel_ms = 0; s_last_radar_ms = 0; }

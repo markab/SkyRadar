@@ -20,3 +20,5 @@ void crash_report_mark_low_memory();
 
 // The memory record of this run, kept where the next start can read it.
 void crash_report_keep_memory(const char* text);
+// What is on the screen and how the radar is set, kept the same way.
+void crash_report_keep_view(const char* text);

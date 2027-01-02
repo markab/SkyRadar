@@ -364,11 +364,22 @@ void push_device() {
       snprintf(during, sizeof(during), ", during %s", JOB[static_cast<int>(largest_low_job)]);
     snprintf(device.memory, sizeof(device.memory),
              "Largest block fell to %u KB at %u h %u min%s.\n"
-             "Kept by readings %d KB, follow %d KB, lookups %d KB,\n"
-             "photographs %d KB, rain %d KB, update checks %d KB.",
+             "Kept, in KB: readings %d, follow %d, lookups %d,\n"
+             "photographs %d, rain %d, update checks %d.",
              static_cast<unsigned>(largest_low / 1024), h, m, during,
              kb(kept[0]), kb(kept[1]), kb(kept[2]), kb(kept[3]), kb(kept[4]), kb(kept[5]));
     crash_report_keep_memory(device.memory);
+  }
+  {
+    static const char* const PAGE[] = {"Display", "Sound", "Radar", "View", "Alerts", "WiFi", "Data", "Device"};
+    char view[240];
+    app_ui_describe(view, sizeof(view));
+    if (settings_sheet_is_open()) {
+      const unsigned page = static_cast<unsigned>(settings_sheet_page());
+      const size_t n = strlen(view);
+      snprintf(view + n, sizeof(view) - n, "\nSettings open on %s.", page < 8 ? PAGE[page] : "?");
+    }
+    crash_report_keep_view(view);
   }
   device.psram_free = heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
   device.psram_total = heap_caps_get_total_size(MALLOC_CAP_SPIRAM);

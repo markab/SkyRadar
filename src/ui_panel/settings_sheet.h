@@ -174,6 +174,9 @@ struct SheetCrash {
   // The memory record as it stood just before this start (SheetDevice::memory),
   // kept through the restart or crash; empty after a power cut.
   char memory_before[200] = {};
+  // What was on the screen and how the radar was set just before this start
+  // (app_ui_describe, and the settings page if one was open); as above.
+  char view_before[240] = {};
 };
 
 // What the Sound page holds: the volume and which cues are on (kCue bits).

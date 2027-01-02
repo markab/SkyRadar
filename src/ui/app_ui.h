@@ -95,6 +95,9 @@ void app_ui_follow_aircraft(uint32_t hex);   // one that is on the radar now   /
 void app_ui_follow_report(const FollowReport& report);
 void app_ui_stop_following();
 bool app_ui_following();
+// What is on the screen and how the radar is set, in three short lines, for
+// the record kept through a crash: the view, the filters, the map and feed.
+void app_ui_describe(char* out, size_t size);
 // For the simulator and the screenshot pass: a key of the search screen, and
 // the scope's + and - buttons.
 void app_ui_search_key(const char* key);
